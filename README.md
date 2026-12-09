@@ -21,8 +21,8 @@ no projeto, sem estar na lista não vê nem grava nada.
    O resultado no fim mostra o administrador.
 3. O resto é pelo app, menu **Usuários** (só aparece para administrador): criar
    usuário (login curto, como `joaozinho`, vira `joaozinho@jjmotos.app` já
-   confirmado), trocar senha, mudar papel e remover acesso. Cada um troca a
-   própria senha em **Trocar minha senha**.
+   confirmado), trocar senha, mudar papel e remover acesso. Só o administrador
+   troca senhas, inclusive a própria, nessa tela.
 
 Papéis: **administrador** gerencia usuários; **usuário** lança e consulta. O banco
 não deixa a oficina ficar sem administrador nem o administrador se remover.

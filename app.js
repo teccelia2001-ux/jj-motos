@@ -333,17 +333,13 @@ function desenharNav() {
   $("bnav").innerHTML = baixo.map(it => `<a class="bn${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic, 22)}${b(it)}<span>${it.curto || it.nome}</span></a>`).join("")
     + `<button class="bn${noMais ? " active" : ""}" id="bn-mais" type="button">${ic("mais", 22)}${nMais ? `<b class="badge">${nMais}</b>` : ""}<span>Mais</span></button>`;
   $("bn-mais").onclick = () => abrirModal("Mais opções", `<div class="lista card">${mais.map(id => { const it = TODOS.find(x => x.id === id); return `<a class="li" href="#/${id}" data-fechar style="text-decoration:none;color:inherit"><span class="ico aju">${ic(it.ic)}</span><div class="li-main"><b>${it.nome}</b></div>${b(it)}</a>`; }).join("")}
-    <button class="li" data-acao="senha" type="button"><span class="ico aju">${ic("chave")}</span><div class="li-main"><b>Trocar minha senha</b></div></button>
     <button class="li" data-acao="sair" type="button"><span class="ico sai">${ic("sair")}</span><div class="li-main"><b>Sair</b><small>${esc(S.usuario)}</small></div></button></div>`);
   const atual = TODOS.find(x => x.id === UI.pagina);
   $("mtop-sub").textContent = atual ? atual.nome : "Estoque de peças";
 }
 function irPara(id) { if (location.hash !== "#/" + id) location.hash = "#/" + id; else render(); }
 window.addEventListener("hashchange", () => { fecharModal(); render(); window.scrollTo(0, 0); });
-document.addEventListener("click", e => {
-  if (e.target.closest("[data-acao=sair]")) { fecharModal(); sair(); }
-  else if (e.target.closest("[data-acao=senha]")) trocarMinhaSenha();
-});
+document.addEventListener("click", e => { if (e.target.closest("[data-acao=sair]")) { fecharModal(); sair(); } });
 
 function render() {
   const id = (location.hash.match(/^#\/([\w-]+)/) || [])[1];
@@ -916,27 +912,6 @@ function formUsuario(u) {
   });
 }
 const sessaoEmail = () => (B === Local ? "teste@jjmotos.app" : sessao && sessao.email);
-function trocarMinhaSenha() {
-  abrirModal("Trocar minha senha", `<form class="form" id="f-ms">
-    <div class="field"><label>Nova senha</label><input class="input" name="a" type="password" required minlength="6" autocomplete="new-password"></div>
-    <div class="field"><label>Repita a nova senha</label><input class="input" name="b" type="password" required minlength="6" autocomplete="new-password"></div>
-    <div class="acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary">Trocar senha</button></div></form>`, c => {
-    const f = c.querySelector("#f-ms"); f.a.focus();
-    f.onsubmit = async e => {
-      e.preventDefault();
-      if (f.a.value !== f.b.value) return toast("As duas senhas não são iguais.", true);
-      if (B === Local) { fecharModal(); return toast("Modo teste: nada foi trocado."); }
-      try {
-        const tk = await token();
-        const r = await fetch(SERVIDOR.url + "/auth/v1/user", { method: "PUT", headers: { apikey: SERVIDOR.chave, Authorization: "Bearer " + tk, "Content-Type": "application/json" }, body: JSON.stringify({ password: f.a.value }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(/should be different/i.test(j.msg || j.message || "") ? "A nova senha precisa ser diferente da atual." : (j.msg || j.message || "Não foi possível trocar a senha."));
-        fecharModal(); toast("Senha trocada.");
-      } catch (x) { toast(x.message, true, 6000); }
-    };
-  });
-}
-
 // ---------- Relatórios ----------
 const RELS = [
   { id: "reposicao", nome: "Reposição", desc: "Peças no estoque mínimo ou abaixo, com quanto comprar.", ic: "entrada" },
