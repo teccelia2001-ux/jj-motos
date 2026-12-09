@@ -3,7 +3,7 @@
      próximo acesso com internet); sem sinal, usa a cópia guardada.
    - logo e ícones: CACHE PRIMEIRO.
    Os dados NÃO passam por aqui: vão direto da página para o Supabase. */
-var VERSAO = "jjmotos-v4";
+var VERSAO = "jjmotos-v5";
 var ESSENCIAIS = ["./", "./index.html", "./app.js", "./estilo.css", "./manifest.webmanifest",
   "./logo-jj-motos.webp", "./logo-jj-motos-960.webp", "./icones/icone-192.png", "./icones/icone-512.png",
   "./icones/icone-512-mascara.png", "./icones/icone-apple-180.png", "./icones/favicon-64.png"];
@@ -25,7 +25,8 @@ self.addEventListener("fetch", function (e) {
   if (url.origin !== self.location.origin) return;
   var codigo = req.mode === "navigate" || /\.(html|js|css)$/.test(url.pathname) || url.pathname.endsWith("/");
   if (codigo) {
-    e.respondWith(fetch(req).then(function (r) {
+    // no-cache: confere com o servidor, para não pegar a cópia velha do navegador
+    e.respondWith(fetch(req.mode === "navigate" ? req.url : req, { cache: "no-cache" }).then(function (r) {
       if (r && r.ok) { var c = r.clone(); caches.open(VERSAO).then(function (k) { k.put(req.mode === "navigate" ? "./index.html" : req, c); }); }
       return r;
     }).catch(function () {

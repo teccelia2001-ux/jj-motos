@@ -13,6 +13,8 @@ const SERVIDOR = {
   url: "https://nkkgrxykcqkbbnibeswr.supabase.co",
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
+// Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
+const VERSAO_APP = 5;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -33,6 +35,8 @@ const num = s => {
   return isFinite(n) ? n : 0;
 };
 const r2 = n => Math.round(n * 100) / 100;
+const vNum = v => (v ? String(r2(Number(v))).replace(".", ",") : "");     // número para campo digitável
+const sobreCusto = (venda, custo) => (custo > 0 ? (venda - custo) / custo : NaN);
 const isoLocal = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); };
 const hoje = () => isoLocal(new Date());
 const fmtData = iso => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
@@ -65,6 +69,9 @@ const P = {
   zap: '<path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/>',
   sair: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.7c2.2.6 3.5 2.4 3.5 5.3"/>',
+  preco: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  atualizar: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+  pdf: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M12 12v6"/><path d="m9 15 3 3 3-3"/>',
   chave: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2"/><path d="m17 6 3 3"/><path d="m14 9 2 2"/>',
 };
 const ic = (n, s = 19) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
@@ -73,12 +80,14 @@ const ic = (n, s = 19) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" f
 const S = { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], carregado: false, usuario: "", papel: "usuario", usuarios: null };
 const UI = {
   pagina: "painel",
-  entrada: { peca_id: null, quantidade: "", custo_unit: "", fornecedor: "", data: hoje(), observacao: "" },
+  entrada: { peca_id: null, quantidade: "", custo_unit: "", preco_venda: "", precoDe: null, fornecedor: "", data: hoje(), observacao: "" },
   saida: { cliente_id: null, cliente_nome: "", telefone: "", moto: "", itens: [], peca_id: null, quantidade: "1", preco_unit: "", mao_de_obra: "", desconto: "", forma: "Pix", data: hoje(), observacao: "" },
   procura: { descricao: "", aplicacao: "", quantidade: "1", cliente: "", telefone: "", observacao: "" },
   procFiltro: "pendente",
   pecasFiltro: "todas", pecasBusca: "", pecasCat: "",
   clientesBusca: "",
+  mesPainel: hoje().slice(0, 7),
+  precos: { busca: "", cat: "", novos: {}, acrescimo: "" },
   rel: { tipo: "reposicao", de: "", ate: "", periodo: "mes", status: "pendente", tipoMov: "", cliente: "" },
 };
 let B = null;           // banco em uso (remoto ou de teste)
@@ -315,6 +324,7 @@ const NAV = [
   ] },
   { label: "Cadastros", items: [
     { id: "pecas", nome: "Estoque de peças", curto: "Estoque", ic: "caixa", badge: () => S.pecas.filter(precisaRepor).length },
+    { id: "precos", nome: "Preços de venda", ic: "preco" },
     { id: "clientes", nome: "Clientes", ic: "cliente" },
     { id: "usuarios", nome: "Usuários", ic: "usuarios", admin: true },
   ] },
@@ -327,19 +337,40 @@ function desenharNav() {
   $("sb-nav").innerHTML = NAV.map(g => `<div class="sb-section"><div class="sb-section-label">${g.label}</div>${g.items.filter(vis).map(it =>
     `<a class="sb-item${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic)}<span>${it.nome}</span>${b(it)}</a>`).join("")}</div>`).join("");
   const baixo = ["painel", "entrada", "saida", "procuradas"].map(id => TODOS.find(x => x.id === id));
-  const mais = ["pecas", "clientes", "relatorios", "usuarios"].filter(id => vis(TODOS.find(x => x.id === id)));
+  const mais = ["pecas", "precos", "clientes", "relatorios", "usuarios"].filter(id => vis(TODOS.find(x => x.id === id)));
   const noMais = mais.includes(UI.pagina);
   const nMais = S.pecas.filter(precisaRepor).length;
   $("bnav").innerHTML = baixo.map(it => `<a class="bn${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic, 22)}${b(it)}<span>${it.curto || it.nome}</span></a>`).join("")
     + `<button class="bn${noMais ? " active" : ""}" id="bn-mais" type="button">${ic("mais", 22)}${nMais ? `<b class="badge">${nMais}</b>` : ""}<span>Mais</span></button>`;
   $("bn-mais").onclick = () => abrirModal("Mais opções", `<div class="lista card">${mais.map(id => { const it = TODOS.find(x => x.id === id); return `<a class="li" href="#/${id}" data-fechar style="text-decoration:none;color:inherit"><span class="ico aju">${ic(it.ic)}</span><div class="li-main"><b>${it.nome}</b></div>${b(it)}</a>`; }).join("")}
-    <button class="li" data-acao="sair" type="button"><span class="ico sai">${ic("sair")}</span><div class="li-main"><b>Sair</b><small>${esc(S.usuario)}</small></div></button></div>`);
+    <button class="li" data-acao="sair" type="button"><span class="ico sai">${ic("sair")}</span><div class="li-main"><b>Sair</b><small>${esc(S.usuario)}</small></div></button></div>
+    <div class="versao">Versão ${VERSAO_APP} <button class="btn sm ghost" data-acao="atualizar" type="button">${ic("atualizar", 14)} Procurar atualização</button></div>`);
   const atual = TODOS.find(x => x.id === UI.pagina);
   $("mtop-sub").textContent = atual ? atual.nome : "Estoque de peças";
 }
 function irPara(id) { if (location.hash !== "#/" + id) location.hash = "#/" + id; else render(); }
 window.addEventListener("hashchange", () => { fecharModal(); render(); window.scrollTo(0, 0); });
-document.addEventListener("click", e => { if (e.target.closest("[data-acao=sair]")) { fecharModal(); sair(); } });
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-acao=sair]")) { fecharModal(); sair(); }
+  else if (e.target.closest("[data-acao=atualizar]")) procurarAtualizacao(e.target.closest("[data-acao=atualizar]"));
+});
+// compara com a versão publicada; se houver nova, limpa a cópia guardada e recarrega
+async function procurarAtualizacao(btn) {
+  if (navigator.onLine === false) return toast("Sem internet para procurar atualização.", true);
+  btn.disabled = true;
+  try {
+    const t = await (await fetch("app.js", { cache: "reload" })).text();
+    const m = t.match(/const VERSAO_APP = (\d+);/);
+    const nova = m ? Number(m[1]) : VERSAO_APP;
+    if (nova <= VERSAO_APP) { toast("Você já está na versão mais nova (" + VERSAO_APP + ")."); return; }
+    toast("Atualizando para a versão " + nova + "…");
+    if ("serviceWorker" in navigator) { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update().catch(() => {}); }
+    await Promise.all(["./", "index.html", "estilo.css"].map(u => fetch(u, { cache: "reload" }).catch(() => {})));
+    if (window.caches) await Promise.all((await caches.keys()).map(k => caches.delete(k)));
+    setTimeout(() => location.reload(), 500);
+  } catch { toast("Não consegui procurar atualização agora.", true); }
+  finally { btn.disabled = false; }
+}
 
 function render() {
   const id = (location.hash.match(/^#\/([\w-]+)/) || [])[1];
@@ -489,7 +520,8 @@ const PAGINAS = {};
 
 PAGINAS.painel = el => {
   const at = ativas();
-  const mes = hoje().slice(0, 7);
+  const mes = UI.mesPainel || hoje().slice(0, 7);
+  const mesAtual = mes === hoje().slice(0, 7);
   const vm = vendasValidas().filter(v => v.data.slice(0, 7) === mes);
   const vh = vendasValidas().filter(v => v.data === hoje());
   const repor = at.filter(precisaRepor).sort((a, b) => a.estoque / (a.estoque_minimo || 1) - b.estoque / (b.estoque_minimo || 1));
@@ -498,16 +530,19 @@ PAGINAS.painel = el => {
   const valorEst = at.reduce((s, p) => s + Math.max(p.estoque, 0) * p.custo, 0);
   const itensEst = at.reduce((s, p) => s + Math.max(p.estoque, 0), 0);
   const fat = vm.reduce((s, v) => s + totalVenda(v), 0), luc = vm.reduce((s, v) => s + lucroVenda(v), 0);
-  const nomeMes = new Date().toLocaleString("pt-BR", { month: "long" });
+  const lucroEst = at.reduce((s, p) => s + Math.max(p.estoque, 0) * (p.preco_venda - p.custo), 0);
+  const dm = new Date(mes + "-02T12:00");
+  const nomeMes = dm.toLocaleString("pt-BR", { month: "long" }) + (dm.getFullYear() !== new Date().getFullYear() ? " de " + dm.getFullYear() : "");
   el.innerHTML = cab("Painel", "Acompanhamento do estoque, vendas e faltas da oficina.",
-    `<a class="btn" href="#/entrada">${ic("entrada", 17)} Entrada</a><a class="btn primary" href="#/saida">${ic("saida", 17)} Saída / venda</a>`) + `
+    `<label class="mes-sel"><span>Mês</span><input class="input" type="month" id="pn-mes" value="${mes}" max="${hoje().slice(0, 7)}"></label><a class="btn esconde-cel" href="#/entrada">${ic("entrada", 17)} Entrada</a><a class="btn primary esconde-cel" href="#/saida">${ic("saida", 17)} Saída / venda</a>`) + `
     <div class="kpis">
       <button class="card kpi" data-ir="pecas" type="button"><span>Peças em estoque</span><strong>${qt(itensEst)}</strong><small>${at.length} itens cadastrados</small></button>
       <button class="card kpi" data-rel="estoque" type="button"><span>Valor do estoque</span><strong>${brl(valorEst)}</strong><small>pelo custo de compra</small></button>
+      <button class="card kpi ok" data-rel="estoque" type="button"><span>Lucro do estoque</span><strong>${brl(lucroEst)}</strong><small>se vender tudo pelo preço de venda</small></button>
       <button class="card kpi ${repor.length ? "alerta" : "ok"}" data-rel="reposicao" type="button"><span>Precisa repor</span><strong>${repor.length}</strong><small>no estoque mínimo ou abaixo</small></button>
       <button class="card kpi ${zer.length ? "alerta" : "ok"}" data-rel="faltas" type="button"><span>Zeradas (faltas)</span><strong>${zer.length}</strong><small>sem nenhuma unidade</small></button>
-      <button class="card kpi" data-rel="lucro" type="button"><span>Vendas de ${nomeMes}</span><strong>${brl(fat)}</strong><small>${vm.length} venda(s) · hoje ${brl(vh.reduce((s, v) => s + totalVenda(v), 0))}</small></button>
-      <button class="card kpi ok" data-rel="lucro" type="button"><span>Lucro de ${nomeMes}</span><strong>${brl(luc)}</strong><small>margem ${pct(fat ? luc / fat : NaN)}</small></button>
+      <button class="card kpi" data-mesrel="1" type="button"><span>Vendas de ${nomeMes}</span><strong>${brl(fat)}</strong><small>${vm.length} venda(s)${mesAtual ? " · hoje " + brl(vh.reduce((s, v) => s + totalVenda(v), 0)) : ""}</small></button>
+      <button class="card kpi ok" data-mesrel="1" type="button"><span>Lucro de ${nomeMes}</span><strong>${brl(luc)}</strong><small>margem ${pct(fat ? luc / fat : NaN)}</small></button>
       <button class="card kpi ${proc.length ? "aten" : ""}" data-ir="procuradas" type="button"><span>Procuradas pendentes</span><strong>${proc.length}</strong><small>peças para comprar</small></button>
     </div>
     <div class="grid g2">
@@ -521,6 +556,12 @@ PAGINAS.painel = el => {
         <div class="lista">${vendasValidas().slice(0, 10).map(liVenda).join("") || '<div class="vazio">Nenhuma venda ainda.</div>'}</div></div>
     </div>`;
   ligarPainelBotoes(el);
+  el.querySelector("#pn-mes").onchange = e => { UI.mesPainel = e.target.value || hoje().slice(0, 7); render(); };
+  el.querySelectorAll("[data-mesrel]").forEach(b => b.onclick = () => {
+    const [y, m] = mes.split("-").map(Number);
+    Object.assign(UI.rel, { tipo: "lucro", periodo: "livre", de: mes + "-01", ate: isoLocal(new Date(y, m, 0)) });
+    irPara("relatorios");
+  });
 };
 function ligarPainelBotoes(el) {
   el.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { if (b.dataset.ir === "pecas") UI.pecasFiltro = "todas"; irPara(b.dataset.ir); });
@@ -534,6 +575,8 @@ const liVenda = v => `<button class="li" data-venda="${v.id}" type="button"><spa
 PAGINAS.entrada = el => {
   const E = UI.entrada;
   const p = E.peca_id && pecaPorId(E.peca_id);
+  if (p && E.precoDe !== p.id) { E.preco_venda = vNum(p.preco_venda); E.precoDe = p.id; }   // traz o preço atual da peça
+  if (!p) E.precoDe = null;
   const forn = [...new Set(S.movimentos.filter(m => m.fornecedor).map(m => m.fornecedor))];
   const recentes = S.movimentos.filter(m => m.tipo === "entrada").slice(0, 15);
   el.innerHTML = cab("Entrada de peças", "Peça que chegou do fornecedor soma no estoque.", `<button class="btn" id="e-nova" type="button">${ic("mais2", 17)} Cadastrar peça</button>`) + `
@@ -541,7 +584,8 @@ PAGINAS.entrada = el => {
     <div class="card card-pad"><form class="form" id="f-ent">
       ${campoPeca("e-peca", E.peca_id, "Peça *")}
       <div class="row2"><div class="field"><label>Quantidade *</label><input class="input grande" data-k="quantidade" inputmode="decimal" placeholder="0" required></div>
-        <div class="field"><label>Custo unitário (R$)</label><input class="input grande" data-k="custo_unit" inputmode="decimal" placeholder="${p ? esc(String(p.custo).replace(".", ",")) : "0,00"}"></div></div>
+        <div class="field"><label>Custo unitário (R$)</label><input class="input grande" data-k="custo_unit" inputmode="decimal" placeholder="${p ? esc(vNum(p.custo) || "0,00") : "0,00"}"></div></div>
+      <div class="field"><label>Preço de venda (R$)</label><input class="input grande" data-k="preco_venda" inputmode="decimal" placeholder="0,00"><span class="hint" id="e-margem"></span></div>
       <div class="row2"><div class="field"><label>Fornecedor</label><input class="input" data-k="fornecedor" list="dl-forn" placeholder="de quem comprou"></div>
         <div class="field"><label>Data</label><input class="input" type="date" data-k="data"></div></div>
       <datalist id="dl-forn">${forn.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
@@ -553,7 +597,12 @@ PAGINAS.entrada = el => {
   </div>`;
   const f = el.querySelector("#f-ent"); ligar(f, E);
   const prev = () => { const pp = E.peca_id && pecaPorId(E.peca_id); const q = num(E.quantidade); el.querySelector("#e-prev").textContent = pp && q > 0 ? `Estoque vai de ${qt(pp.estoque)} para ${qt(pp.estoque + q)} ${pp.unidade}.` : ""; };
-  f.addEventListener("input", prev); prev();
+  const margem = () => {
+    const pp = E.peca_id && pecaPorId(E.peca_id); const h = el.querySelector("#e-margem");
+    const c = num(E.custo_unit) || (pp ? pp.custo : 0), v = num(E.preco_venda);
+    h.textContent = v > 0 && c > 0 ? `Lucro de ${brl(v - c)} por ${pp ? pp.unidade : "un"} (${pct(sobreCusto(v, c))} sobre o custo).` : v > 0 ? "" : "Sem preço de venda: a peça sai na venda por R$ 0,00 até definir.";
+  };
+  f.addEventListener("input", () => { prev(); margem(); }); prev(); margem();
   const escolher = pp => { E.peca_id = pp.id; if (!E.custo_unit && pp.custo) E.custo_unit = String(pp.custo).replace(".", ","); render(); (() => { const q = el.querySelector("[data-k=quantidade]"); q && q.focus(); })(); };
   if (!p) {
     const inp = el.querySelector("#e-peca");
@@ -570,14 +619,18 @@ PAGINAS.entrada = el => {
     if (!pp) return toast("Escolha a peça.", true);
     const q = num(E.quantidade); if (q <= 0) return toast("Informe a quantidade.", true);
     f.querySelector("[type=submit]").disabled = true;
-    const ok = await gravarE(() => B.inserir("movimentos", { peca_id: pp.id, peca_nome: pp.nome, tipo: "entrada", quantidade: q, custo_unit: num(E.custo_unit),
-      fornecedor: E.fornecedor.trim() || null, observacao: E.observacao.trim() || null, data: E.data || hoje() }),
+    const pv = num(E.preco_venda);
+    const ok = await gravarE(async () => {
+      await B.inserir("movimentos", { peca_id: pp.id, peca_nome: pp.nome, tipo: "entrada", quantidade: q, custo_unit: num(E.custo_unit),
+        fornecedor: E.fornecedor.trim() || null, observacao: E.observacao.trim() || null, data: E.data || hoje() });
+      if (pv > 0 && r2(pv) !== r2(pp.preco_venda)) await B.atualizar("pecas", pp.id, { preco_venda: r2(pv), atualizado_em: new Date().toISOString() });
+    },
       () => `Entrada: ${qt(q)} × ${pp.nome}. Estoque agora: ${qt((pecaPorId(pp.id) || pp).estoque)}.`);
     if (ok) {
       // baixa da procurada, se a peça estava na lista
       const proc = S.procuradas.find(x => x.status === "pendente" && (x.peca_id === pp.id || norm(x.descricao) === norm(pp.nome)));
       if (proc) await gravarE(() => B.atualizar("procuradas", proc.id, { status: "comprada", peca_id: pp.id }), "Peça procurada marcada como comprada.");
-      Object.assign(E, { peca_id: null, quantidade: "", custo_unit: "", observacao: "" });  // fornecedor e data ficam para a próxima peça da mesma nota
+      Object.assign(E, { peca_id: null, quantidade: "", custo_unit: "", preco_venda: "", precoDe: null, observacao: "" });  // fornecedor e data ficam para a próxima peça da mesma nota
       render(); (() => { const i = $("e-peca"); i && i.focus(); })();
     } else f.querySelector("[type=submit]").disabled = false;
   };
@@ -604,7 +657,7 @@ PAGINAS.saida = el => {
       <div class="card card-pad"><div class="form">
         ${cli ? `<div class="field"><span class="label">Cliente *</span><div class="escolhida"><div><b>${esc(cli.nome)}</b><small>${esc([cli.moto, cli.telefone].filter(Boolean).join(" · ") || "cliente cadastrado")}</small></div><button class="btn sm" type="button" id="s-cli-trocar">Trocar</button></div></div>`
           : `<div class="field"><label for="s-cli">Cliente *</label><input class="input" id="s-cli" data-k="cliente_nome" autocomplete="off" placeholder="Nome do cliente"></div>
-             <div class="row2" id="s-cli-novo"><div class="field"><label>Telefone</label><input class="input" data-k="telefone" inputmode="tel" placeholder="(65) 9..."></div><div class="field"><label>Moto</label><input class="input" data-k="moto" placeholder="ex.: CG 160 2020"></div></div>`}
+             <div class="field" id="s-cli-novo"><label>Moto</label><input class="input" data-k="moto" placeholder="ex.: CG 160 2020"></div>`}
       </div></div>
       <div class="card card-pad"><form class="form" id="f-item">
         ${campoPeca("s-peca", V.peca_id, "Peça")}
@@ -726,8 +779,7 @@ PAGINAS.procuradas = el => {
       <p class="hint" id="p-tem" style="margin:-6px 0 0"></p>
       <div class="row2"><div class="field"><label>Moto / modelo</label><input class="input" data-k="aplicacao" placeholder="ex.: Fan 160"></div>
         <div class="field"><label>Quantidade</label><input class="input" data-k="quantidade" inputmode="decimal"></div></div>
-      <div class="row2"><div class="field"><label>Cliente</label><input class="input" data-k="cliente" list="dl-cli"></div>
-        <div class="field"><label>Telefone</label><input class="input" data-k="telefone" inputmode="tel"></div></div>
+      <div class="field"><label>Cliente</label><input class="input" data-k="cliente" list="dl-cli"></div>
       <datalist id="dl-cli">${S.clientes.map(c => `<option value="${esc(c.nome)}">`).join("")}</datalist>
       <div class="field"><label>Observação</label><input class="input" data-k="observacao"></div>
       <button class="btn primary block" type="submit">${ic("procura", 18)} Anotar peça procurada</button>
@@ -781,7 +833,7 @@ PAGINAS.pecas = el => {
     .filter(p => !t || norm([p.nome, p.codigo, p.aplicacao, p.localizacao, p.categoria].join(" ")).includes(t));
   const cats = [...new Set(ativas().map(p => p.categoria))].sort();
   const n = k => S.pecas.filter({ todas: p => p.ativo !== false, repor: precisaRepor, zeradas: zerada, desativadas: p => p.ativo === false }[k]).length;
-  el.innerHTML = cab("Estoque de peças", "Tudo o que está cadastrado, com saldo, mínimo e preços.", `<button class="btn primary" id="pc-nova" type="button">${ic("mais2", 17)} Cadastrar peça</button>`) + `
+  el.innerHTML = cab("Estoque de peças", "Tudo o que está cadastrado, com saldo, mínimo e preços.", `<a class="btn" href="#/precos">${ic("preco", 17)} Preços de venda</a><button class="btn primary" id="pc-nova" type="button">${ic("mais2", 17)} Cadastrar peça</button>`) + `
   <div class="filtros"><div class="field" style="flex:1;min-width:200px"><label>Buscar</label><input class="input" id="pc-busca" placeholder="nome, código, moto, local" value="${esc(UI.pecasBusca)}"></div>
     <div class="field"><label>Categoria</label><select class="input" id="pc-cat"><option value="">Todas</option>${cats.map(c => `<option${c === UI.pecasCat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></div></div>
   <div class="chips" style="margin-bottom:12px">${[["todas", "Todas"], ["repor", "Precisa repor"], ["zeradas", "Zeradas"], ["desativadas", "Desativadas"]].map(([k, nn]) => `<button class="chip" data-f="${k}" aria-pressed="${UI.pecasFiltro === k}" type="button">${nn} (${n(k)})</button>`).join("")}</div>
@@ -802,19 +854,72 @@ PAGINAS.pecas = el => {
   el.querySelector("#pc-nova").onclick = () => formPeca(null);
 };
 
+// --- Preços de venda ---
+PAGINAS.precos = el => {
+  const R = UI.precos;
+  const cats = [...new Set(ativas().map(p => p.categoria))].sort();
+  el.innerHTML = cab("Preços de venda", "Ajuste o preço de cada peça. O lucro é o preço de venda menos o custo médio.",
+    `<button class="btn primary" id="pr-salvar" type="button" disabled>Salvar preços</button>`) + `
+  <div class="filtros"><div class="field" style="flex:1;min-width:200px"><label>Buscar</label><input class="input" id="pr-busca" placeholder="nome, código, moto" value="${esc(R.busca)}"></div>
+    <div class="field"><label>Categoria</label><select class="input" id="pr-cat"><option value="">Todas</option>${cats.map(c => `<option${c === R.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></div></div>
+  <div class="card card-pad filtros" style="align-items:end">
+    <div class="field" style="min-width:150px"><label>Preço = custo + (%)</label><input class="input" id="pr-acr" inputmode="decimal" placeholder="ex.: 60" value="${esc(R.acrescimo)}"></div>
+    <button class="btn" id="pr-aplicar" type="button">Aplicar nas peças da lista</button>
+    <span class="hint" style="flex:1;min-width:200px">Preenche o novo preço das peças mostradas abaixo (só as que têm custo). Confira e toque em Salvar preços.</span>
+  </div>
+  <div class="card"><div class="lista" id="pr-lista"></div></div>`;
+  const visiveis = () => { const t = norm(R.busca); return ativas().filter(p => (!R.cat || p.categoria === R.cat) && (!t || norm([p.nome, p.codigo, p.aplicacao].join(" ")).includes(t))); };
+  const alterados = () => Object.entries(R.novos).filter(([id, v]) => { const p = pecaPorId(id); return p && v !== "" && r2(num(v)) !== r2(p.preco_venda); });
+  const linhaInfo = p => {
+    const v = R.novos[p.id] !== undefined && R.novos[p.id] !== "" ? num(R.novos[p.id]) : p.preco_venda;
+    return v > 0 ? `lucro ${brl(v - p.custo)} · ${pct(sobreCusto(v, p.custo))} sobre o custo` : "sem preço";
+  };
+  const atualizaBotao = () => { const n = alterados().length; const b = el.querySelector("#pr-salvar"); b.disabled = !n; b.textContent = n ? `Salvar preços (${n})` : "Salvar preços"; };
+  const desenhar = () => {
+    const l = visiveis();
+    el.querySelector("#pr-lista").innerHTML = l.map(p => `<div class="li"><div class="li-main"><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao].filter(Boolean).join(" · ") || p.categoria)} · custo ${brl(p.custo)} · atual ${brl(p.preco_venda)}</small><small data-info="${p.id}">${linhaInfo(p)}</small></div>
+      <div class="li-side" style="width:120px"><input class="input" data-preco="${p.id}" inputmode="decimal" placeholder="${esc(vNum(p.preco_venda) || "0,00")}" value="${esc(R.novos[p.id] ?? "")}" aria-label="Novo preço de ${esc(p.nome)}"></div></div>`).join("")
+      || `<div class="vazio">${S.pecas.length ? "Nenhuma peça neste filtro." : "Nenhuma peça cadastrada ainda."}</div>`;
+    el.querySelectorAll("[data-preco]").forEach(i => i.addEventListener("input", () => {
+      R.novos[i.dataset.preco] = i.value;
+      el.querySelector(`[data-info="${i.dataset.preco}"]`).textContent = linhaInfo(pecaPorId(i.dataset.preco));
+      atualizaBotao();
+    }));
+    atualizaBotao();
+  };
+  desenhar();
+  el.querySelector("#pr-busca").addEventListener("input", e => { R.busca = e.target.value; desenhar(); });
+  el.querySelector("#pr-cat").onchange = e => { R.cat = e.target.value; desenhar(); };
+  el.querySelector("#pr-acr").addEventListener("input", e => { R.acrescimo = e.target.value; });
+  el.querySelector("#pr-aplicar").onclick = () => {
+    const a = num(R.acrescimo); if (!(a > 0)) return toast("Informe a porcentagem sobre o custo.", true);
+    let n = 0;
+    for (const p of visiveis()) if (p.custo > 0) { R.novos[p.id] = vNum(r2(p.custo * (1 + a / 100))); n++; }
+    desenhar(); toast(n ? `${n} preço(s) preenchido(s). Confira e salve.` : "Nenhuma peça da lista tem custo.", !n);
+  };
+  el.querySelector("#pr-salvar").onclick = async () => {
+    const mud = alterados(); if (!mud.length) return;
+    if (mud.some(([, v]) => num(v) < 0)) return toast("Preço não pode ser negativo.", true);
+    const btn = el.querySelector("#pr-salvar"); btn.disabled = true;
+    const ok = await gravarE(async () => {
+      for (const [id, v] of mud) await B.atualizar("pecas", id, { preco_venda: r2(num(v)), atualizado_em: new Date().toISOString() });
+    }, `${mud.length} preço(s) salvo(s).`);
+    if (ok) { R.novos = {}; render(); } else atualizaBotao();
+  };
+};
+
 // --- Clientes ---
 function formCliente(c) {
   const novo = !c; c = c || { nome: "", telefone: "", moto: "", placa: "", observacao: "" };
   abrirModal(novo ? "Novo cliente" : "Editar cliente", `<form class="form" id="f-cli">
     <div class="field"><label>Nome *</label><input class="input" name="nome" required maxlength="120" value="${esc(c.nome)}"></div>
-    <div class="row2"><div class="field"><label>Telefone</label><input class="input" name="telefone" inputmode="tel" value="${esc(c.telefone)}"></div><div class="field"><label>Placa</label><input class="input" name="placa" value="${esc(c.placa)}"></div></div>
-    <div class="field"><label>Moto</label><input class="input" name="moto" value="${esc(c.moto)}"></div>
+    <div class="row2"><div class="field"><label>Moto</label><input class="input" name="moto" value="${esc(c.moto)}"></div><div class="field"><label>Placa</label><input class="input" name="placa" value="${esc(c.placa)}"></div></div>
     <div class="field"><label>Observação</label><input class="input" name="observacao" value="${esc(c.observacao)}"></div>
     <div class="acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary">Salvar</button></div></form>`, cc => {
     const f = cc.querySelector("#f-cli"); f.nome.focus();
     f.onsubmit = async e => {
       e.preventDefault();
-      const d = { nome: f.nome.value.trim(), telefone: f.telefone.value.trim() || null, placa: f.placa.value.trim() || null, moto: f.moto.value.trim() || null, observacao: f.observacao.value.trim() || null };
+      const d = { nome: f.nome.value.trim(), telefone: c.telefone || null, placa: f.placa.value.trim() || null, moto: f.moto.value.trim() || null, observacao: f.observacao.value.trim() || null };
       if (await gravarE(() => (novo ? B.inserir("clientes", d) : B.atualizar("clientes", c.id, d)), "Cliente salvo.")) { fecharModal(); render(); }
     };
   });
@@ -827,7 +932,7 @@ PAGINAS.clientes = el => {
     r.n++; r.total += totalVenda(v); if (v.data > r.ultima) r.ultima = v.data; resumo.set(k, r);
   }
   el.innerHTML = cab("Clientes", "Quem comprou e o que levou.", `<button class="btn primary" id="cl-novo" type="button">${ic("mais2", 17)} Novo cliente</button>`) + `
-  <div class="filtros"><div class="field" style="flex:1"><label>Buscar</label><input class="input" id="cl-busca" placeholder="nome, moto, telefone, placa" value="${esc(UI.clientesBusca)}"></div></div>
+  <div class="filtros"><div class="field" style="flex:1"><label>Buscar</label><input class="input" id="cl-busca" placeholder="nome, moto, placa" value="${esc(UI.clientesBusca)}"></div></div>
   <div class="card"><div class="lista" id="cl-lista"></div></div>`;
   const desenhar = () => {
     const t = norm(UI.clientesBusca);
@@ -957,7 +1062,7 @@ const GERAR = {
     const l = ativas().slice().sort((a, b) => a.categoria.localeCompare(b.categoria) || a.nome.localeCompare(b.nome));
     const vc = l.reduce((s, p) => s + Math.max(p.estoque, 0) * p.custo, 0), vv = l.reduce((s, p) => s + Math.max(p.estoque, 0) * p.preco_venda, 0);
     return { titulo: "Estoque atual", sub: "Posição de " + new Date().toLocaleString("pt-BR"),
-      resumo: [["Itens cadastrados", l.length], ["Unidades", qt(l.reduce((s, p) => s + Math.max(p.estoque, 0), 0))], ["Valor de custo", brl(vc)], ["Valor de venda", brl(vv)], ["Repor / zeradas", l.filter(precisaRepor).length + " / " + l.filter(zerada).length]],
+      resumo: [["Itens cadastrados", l.length], ["Unidades", qt(l.reduce((s, p) => s + Math.max(p.estoque, 0), 0))], ["Valor de custo", brl(vc)], ["Valor de venda", brl(vv)], ["Lucro do estoque", brl(vv - vc)], ["Repor / zeradas", l.filter(precisaRepor).length + " / " + l.filter(zerada).length]],
       tabelas: [{ cols: [["Código", "t"], ["Peça", "t"], ["Categoria", "t"], ["Local", "t"], ["Estoque", "q"], ["Mínimo", "q"], ["Custo", "r"], ["Venda", "r"], ["Valor custo", "r"], ["Situação", "s"]],
         linhas: l.map(p => [p.codigo, p.nome + (p.aplicacao ? " (" + p.aplicacao + ")" : ""), p.categoria, p.localizacao, p.estoque, p.estoque_minimo, p.custo, p.preco_venda, Math.max(p.estoque, 0) * p.custo, p.estoque <= 0 ? "Zerada" : precisaRepor(p) ? "Repor" : "OK"]),
         rodape: ["", "Total", "", "", l.reduce((s, p) => s + Math.max(p.estoque, 0), 0), "", "", "", vc, ""] }] };
@@ -1015,8 +1120,8 @@ const GERAR = {
       .sort((a, b) => b.vezes - a.vezes || a.descricao.localeCompare(b.descricao));
     return { titulo: "Peças procuradas", sub: txtPeriodo(per) + " · " + ({ pendente: "pendentes", comprada: "compradas", descartada: "descartadas", todas: "todas" }[UI.rel.status]),
       resumo: [["Peças", l.length], ["Procuras", l.reduce((s, p) => s + p.vezes, 0)], ["Unidades pedidas", qt(l.reduce((s, p) => s + Number(p.quantidade), 0))]],
-      tabelas: [{ cols: [["Peça", "t"], ["Moto", "t"], ["Vezes", "q"], ["Qtd.", "q"], ["Cliente", "t"], ["Telefone", "t"], ["Primeira", "d"], ["Última", "d"], ["Situação", "s"]],
-        linhas: l.map(p => [p.descricao, p.aplicacao, p.vezes, p.quantidade, p.cliente, p.telefone, p.data, p.ultima_procura, { pendente: "Pendente", comprada: "Comprada", descartada: "Descartada" }[p.status]]) }] };
+      tabelas: [{ cols: [["Peça", "t"], ["Moto", "t"], ["Vezes", "q"], ["Qtd.", "q"], ["Cliente", "t"], ["Primeira", "d"], ["Última", "d"], ["Situação", "s"]],
+        linhas: l.map(p => [p.descricao, p.aplicacao, p.vezes, p.quantidade, p.cliente, p.data, p.ultima_procura, { pendente: "Pendente", comprada: "Comprada", descartada: "Descartada" }[p.status]]) }] };
   },
   movimentacoes() {
     const per = periodo();
@@ -1043,6 +1148,68 @@ function htmlTabela(t) {
     ${t.linhas.map(l => { const subt = l[5] === "*"; return `<tr${subt ? ' style="background:var(--surface-2);font-weight:700"' : ""}>${t.cols.map(([, tp], i) => `<td class="${n(tp) ? "n" : ""}">${subt && i === 4 ? brl(l[4]) : subt && i === 2 ? esc(l[2]) : subt ? "" : celula(l[i], tp)}</td>`).join("")}</tr>`; }).join("") || `<tr><td colspan="${t.cols.length}" class="vazio">Nada para mostrar.</td></tr>`}
     </tbody>${t.rodape && t.linhas.length ? `<tfoot><tr>${t.rodape.map((v, i) => `<td class="${n(t.cols[i][1]) ? "n" : ""}">${typeof v === "number" ? celula(v, t.cols[i][1]) : esc(v)}</td>`).join("")}</tr></tfoot>` : ""}</table></div>`;
 }
+// PDF de verdade (arquivo), com jsPDF carregado só quando pedir
+const carregarScript = src => new Promise((ok, erro) => {
+  if (document.querySelector(`script[src="${src}"]`)) return ok();
+  const s = document.createElement("script"); s.src = src; s.onload = ok;
+  s.onerror = () => { s.remove(); erro(new Error("Para baixar o PDF precisa de internet. Sem sinal, use Imprimir.")); };
+  document.head.appendChild(s);
+});
+let logoPDF = null;
+async function logoJpeg() {
+  if (logoPDF) return logoPDF;
+  const img = new Image(); img.src = "logo-jj-motos-960.webp"; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext("2d").drawImage(img, 0, 0);
+  return (logoPDF = c.toDataURL("image/jpeg", 0.85));
+}
+// texto simples para o PDF (a fonte padrão não tem alguns símbolos)
+const txtPDF = v => String(v ?? "").replace(/\u00a0|\u202f/g, " ").replace(/[—–−]/g, "-");
+function textoCelula(v, tipo) {
+  if (v == null || v === "" || (typeof v === "number" && isNaN(v))) return "";
+  return txtPDF({ q: qt, r: brl, d: fmtData, p: pct }[tipo] ? { q: qt, r: brl, d: fmtData, p: pct }[tipo](v) : v);
+}
+async function baixarPDF(r) {
+  await carregarScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js");
+  await carregarScript("https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js");
+  const largo = r.tabelas.some(t => t.cols.length > 6);
+  const doc = new window.jspdf.jsPDF({ orientation: largo ? "landscape" : "portrait", unit: "mm", format: "a4" });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
+  try { doc.addImage(await logoJpeg(), "JPEG", M, 9, 36, 24); } catch {}
+  doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(15, 23, 42);
+  doc.text(txtPDF(r.titulo), M + 41, 17);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(71, 85, 105);
+  doc.text(txtPDF(r.sub), M + 41, 23, { maxWidth: W - M * 2 - 41 });
+  doc.text("Emitido em " + txtPDF(new Date().toLocaleString("pt-BR")), M + 41, 29);
+  doc.setDrawColor(225, 20, 20); doc.setLineWidth(0.8); doc.line(M, 36, W - M, 36);
+  const base = { theme: "grid", margin: { left: M, right: M, bottom: 14 }, styles: { font: "helvetica", fontSize: 8.5, cellPadding: 1.6, textColor: [15, 23, 42], lineColor: [226, 232, 240], lineWidth: 0.2 },
+    headStyles: { fillColor: [241, 245, 249], textColor: [71, 85, 105], fontStyle: "bold" }, footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold" } };
+  doc.autoTable(Object.assign({}, base, { startY: 40, head: [r.resumo.map(x => txtPDF(x[0]).toUpperCase())], body: [r.resumo.map(x => txtPDF(x[1]))],
+    bodyStyles: { fontStyle: "bold", fontSize: 10.5 } }));
+  for (const t of r.tabelas) {
+    let y = doc.lastAutoTable.finalY + 7;
+    if (y > H - 30) { doc.addPage(); y = 16; }
+    if (t.titulo) { doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(15, 23, 42); doc.text(txtPDF(t.titulo), M, y); y += 3; }
+    const numCol = t.cols.map(c => ["q", "r", "p"].includes(c[1]));
+    const colStyles = {}; numCol.forEach((n, i) => { if (n) colStyles[i] = { halign: "right" }; });
+    const corpo = t.linhas.map(l => l[5] === "*" ? t.cols.map((c, i) => (i === 2 ? txtPDF(l[2]) : i === 4 ? textoCelula(l[4], "r") : "")) : t.cols.map((c, i) => textoCelula(l[i], c[1])));
+    doc.autoTable(Object.assign({}, base, { startY: y, head: [t.cols.map(c => txtPDF(c[0]))], body: corpo.length ? corpo : [[{ content: "Nada para mostrar.", colSpan: t.cols.length }]],
+      foot: t.rodape && t.linhas.length ? [t.rodape.map((v, i) => (typeof v === "number" ? textoCelula(v, t.cols[i][1]) : txtPDF(v)))] : undefined,
+      showFoot: "lastPage", columnStyles: colStyles,
+      headStyles: Object.assign({}, base.headStyles, { halign: "left" }),
+      didParseCell: d => {
+        if (numCol[d.column.index] && d.section !== "body") d.cell.styles.halign = "right";
+        if (d.section === "body" && t.linhas[d.row.index] && t.linhas[d.row.index][5] === "*") { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [248, 250, 252]; }
+      } }));
+  }
+  const n = doc.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(148, 163, 184);
+    doc.text("JJ Motos - Jeferson e Joãozinho", M, H - 7);
+    doc.text(`Página ${i} de ${n}`, W - M, H - 7, { align: "right" });
+  }
+  doc.save(`jj-motos-${norm(r.titulo).replace(/[^a-z0-9]+/g, "-")}-${hoje()}.pdf`);
+}
 function baixarCSV(r) {
   const cel = (v, tp) => {
     if (v == null || (typeof v === "number" && isNaN(v))) return "";
@@ -1061,7 +1228,7 @@ function baixarCSV(r) {
   }
   const blob = new Blob(["﻿" + out.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = `jj-motos-${r.titulo.toLowerCase().normalize("NFD").replace(/[^\w]+/g, "-")}-${hoje()}.csv`;
+  a.href = URL.createObjectURL(blob); a.download = `jj-motos-${norm(r.titulo).replace(/[^a-z0-9]+/g, "-")}-${hoje()}.csv`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 
@@ -1070,7 +1237,7 @@ PAGINAS.relatorios = el => {
   const def = RELS.find(x => x.id === R.tipo) || RELS[0];
   const r = GERAR[def.id]();
   el.innerHTML = cab("Relatórios", "Escolha o relatório. Dá para imprimir, salvar em PDF ou baixar para o Excel.",
-    `<button class="btn" id="r-csv" type="button">${ic("excel", 17)} Baixar Excel</button><button class="btn primary" id="r-pdf" type="button">${ic("imprimir", 17)} Imprimir / PDF</button>`) + `
+    `<button class="btn" id="r-csv" type="button">${ic("excel", 17)} Baixar Excel</button><button class="btn" id="r-baixar-pdf" type="button">${ic("pdf", 17)} Baixar PDF</button><button class="btn primary" id="r-pdf" type="button">${ic("imprimir", 17)} Imprimir</button>`) + `
   <div class="rel-menu">${RELS.map(x => `<button class="card rel-op" data-r="${x.id}" aria-pressed="${x.id === def.id}" type="button"><span class="ico ${x.id === def.id ? "sai" : "aju"}">${ic(x.ic, 17)}</span><span><b>${x.nome}</b><small>${x.desc}</small></span></button>`).join("")}</div>
   ${def.periodo ? `<div class="filtros card card-pad">
     <div class="field"><label>Período</label><select class="input" id="r-per">${[["hoje", "Hoje"], ["mes", "Este mês"], ["mespassado", "Mês passado"], ["30", "Últimos 30 dias"], ["ano", "Este ano"], ["tudo", "Tudo"], ["livre", "Escolher datas"]].map(([k, n]) => `<option value="${k}"${R.periodo === k ? " selected" : ""}>${n}</option>`).join("")}</select></div>
@@ -1090,6 +1257,11 @@ PAGINAS.relatorios = el => {
   on("#r-per", v => { R.periodo = v; if (v === "livre" && !R.de) { R.de = hoje().slice(0, 8) + "01"; R.ate = hoje(); } });
   on("#r-de", v => (R.de = v)); on("#r-ate", v => (R.ate = v)); on("#r-st", v => (R.status = v)); on("#r-tm", v => (R.tipoMov = v)); on("#r-cli", v => (R.cliente = v));
   el.querySelector("#r-pdf").onclick = () => window.print();
+  el.querySelector("#r-baixar-pdf").onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { await baixarPDF(r); } catch (x) { toast(x.message || "Não consegui gerar o PDF.", true, 6000); }
+    finally { b.disabled = false; }
+  };
   el.querySelector("#r-csv").onclick = () => baixarCSV(r);
 };
 
@@ -1112,6 +1284,7 @@ async function entrarNoApp(banco, usuario) {
   } else S.papel = "admin";
   B = banco; S.usuario = usuario; S.carregado = false; S.usuarios = null;
   $("sb-user").textContent = usuario + (banco === Local ? " · modo teste" : "");
+  $("sb-versao").innerHTML = `Versão ${VERSAO_APP} <button class="btn sm ghost" data-acao="atualizar" type="button" title="Procurar atualização">${ic("atualizar", 13)} Atualizar</button>`;
   mostrar(true); render();
   await recarregar();
   if (banco === Local) aviso("Modo teste: os dados ficam só neste aparelho e não aparecem no painel.");

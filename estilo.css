@@ -48,13 +48,19 @@ button { cursor: pointer; }
 .soft { color: var(--text-soft); }
 
 /* Logo de fundo */
-body::after {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: url("logo-jj-motos.webp") center 45% / min(1100px, 92vw) auto no-repeat;
-  opacity: .10;
-  -webkit-mask-image: radial-gradient(ellipse 50% 45% at 50% 45%, #000 55%, transparent 100%);
-          mask-image: radial-gradient(ellipse 50% 45% at 50% 45%, #000 55%, transparent 100%);
+/* duas camadas: o fundo da própria logo esticado e desfocado cobre a tela
+   inteira (sem faixas brancas) e a logo inteira fica centralizada por cima */
+body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+body::before {
+  background: #0b0b12 url("logo-jj-motos-960.webp") center / cover no-repeat;
+  filter: blur(28px) saturate(1.1); transform: scale(1.15); opacity: .13;
 }
+body::after { background: url("logo-jj-motos.webp") center / contain no-repeat; opacity: .12; }
+@media (min-width: 900px) { body::before, body::after { left: 208px; } }
+.mes-sel { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text-muted); font-size: 13px; }
+.mes-sel .input { width: auto; min-width: 150px; padding-top: 8px; padding-bottom: 8px; }
+.versao { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-soft); padding: 6px 12px 2px; }
+.versao .btn { font-size: 11.5px; padding: 4px 8px; min-height: 0; }
 
 /* ---------- Entrada ---------- */
 .login {
@@ -326,7 +332,7 @@ table.tab { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 @media print {
   @page { size: A4; margin: 12mm; }
   body { background: #fff; font-size: 11.5px; }
-  body::after, .sidebar, .mtop, .bnav, .page-head, .rel-menu, .filtros, .nao-imprime, .aviso, .toast { display: none !important; }
+  body::before, body::after, .sidebar, .mtop, .bnav, .page-head, .rel-menu, .filtros, .nao-imprime, .aviso, .toast { display: none !important; }
   .page { padding: 0; }
   .card { border: 0; box-shadow: none; background: #fff; }
   .rel-cab { display: flex !important; align-items: center; gap: 14px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 2px solid #e11414; }
