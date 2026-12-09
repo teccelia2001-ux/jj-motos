@@ -48,15 +48,20 @@ button { cursor: pointer; }
 .soft { color: var(--text-soft); }
 
 /* Logo de fundo */
-/* duas camadas: o fundo da própria logo esticado e desfocado cobre a tela
-   inteira (sem faixas brancas) e a logo inteira fica centralizada por cima */
-body::before, body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
-body::before {
-  background: #0b0b12 url("logo-jj-motos-960.webp") center / cover no-repeat;
-  filter: blur(28px) saturate(1.1); transform: scale(1.15); opacity: .13;
+/* Fundo: a logo inteira no centro. O resto da tela recebe as cores do
+   fundo da própria logo (azul à esquerda, vermelho à direita, textura dela
+   esticada e desfocada por cima), e a borda da logo se mistura com isso.
+   A opacidade fica no bloco todo, então tudo tem a mesma força. */
+.fundo { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: .32; container-type: size;
+  background: linear-gradient(100deg, #0e1640 0%, #1c2a78 22%, #4a2468 48%, #a1221b 74%, #c93a18 100%); }
+.fundo::before { content: ""; position: absolute; inset: -60px; background: url("logo-jj-motos-960.webp") center / 100% 100% no-repeat; filter: blur(30px); opacity: .45; }
+.fundo i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100cqw, 150cqh); aspect-ratio: 3 / 2;
+  background: url("logo-jj-motos.webp") center / 100% 100% no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent); }
+@container (min-aspect-ratio: 3 / 2) {
+  .fundo i { -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
 }
-body::after { background: url("logo-jj-motos.webp") center / contain no-repeat; opacity: .12; }
-@media (min-width: 900px) { body::before, body::after { left: 208px; } }
+@media (min-width: 900px) { .fundo { left: 208px; } }
 .mes-sel { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text-muted); font-size: 13px; }
 .mes-sel .input { width: auto; min-width: 150px; padding-top: 8px; padding-bottom: 8px; }
 .versao { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-soft); padding: 6px 12px 2px; }
@@ -116,7 +121,8 @@ body::after { background: url("logo-jj-motos.webp") center / contain no-repeat; 
 .page-head {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   margin: -24px -30px 20px; padding: 16px 30px;
-  background: linear-gradient(180deg, rgba(255,255,255,.97) 0%, rgba(251,252,254,.97) 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,.82) 0%, rgba(251,252,254,.74) 100%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   border-bottom: 1px solid #e6ebf2;
 }
 .page-head > div:first-child { position: relative; padding-left: 16px; }
@@ -332,7 +338,7 @@ table.tab { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 @media print {
   @page { size: A4; margin: 12mm; }
   body { background: #fff; font-size: 11.5px; }
-  body::before, body::after, .sidebar, .mtop, .bnav, .page-head, .rel-menu, .filtros, .nao-imprime, .aviso, .toast { display: none !important; }
+  .fundo, .sidebar, .mtop, .bnav, .page-head, .rel-menu, .filtros, .nao-imprime, .aviso, .toast { display: none !important; }
   .page { padding: 0; }
   .card { border: 0; box-shadow: none; background: #fff; }
   .rel-cab { display: flex !important; align-items: center; gap: 14px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 2px solid #e11414; }
