@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 7;
+const VERSAO_APP = 8;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -48,7 +48,6 @@ const linkZap = (tel, texto) => { let n = fone(tel); if (!n) return ""; if (n.le
 const ler = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const gravar = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
-const CATEGORIAS = ["Motor", "Freio", "Suspensão", "Elétrica", "Transmissão", "Pneus e câmaras", "Óleos e lubrificantes", "Filtros", "Carenagem", "Cabos", "Rolamentos", "Acessórios", "Geral"];
 const UNIDADES = ["un", "par", "jogo", "kit", "litro", "metro"];
 const FORMAS = ["Pix", "Dinheiro", "Cartão débito", "Cartão crédito", "Fiado / a prazo"];
 
@@ -85,10 +84,10 @@ const UI = {
   saida: { cliente_id: null, cliente_nome: "", telefone: "", moto: "", itens: [], peca_id: null, quantidade: "1", preco_unit: "", mao_de_obra: "", desconto: "", forma: "Pix", data: hoje(), observacao: "" },
   procura: { descricao: "", aplicacao: "", quantidade: "1", cliente: "", telefone: "", observacao: "" },
   procFiltro: "pendente",
-  pecasFiltro: "todas", pecasBusca: "", pecasCat: "",
+  pecasFiltro: "todas", pecasBusca: "",
   clientesBusca: "",
   mesPainel: hoje().slice(0, 7),
-  precos: { busca: "", cat: "", novos: {}, acrescimo: "" },
+  precos: { busca: "", novos: {}, acrescimo: "" },
   rel: { tipo: "reposicao", de: "", ate: "", periodo: "mes", status: "pendente", tipoMov: "", cliente: "" },
 };
 let B = null;           // banco em uso (remoto ou de teste)
@@ -425,11 +424,11 @@ function ligarBusca(input, fonte, aoEscolher) {
 }
 function buscarPecas(texto, lim = 12) {
   const t = norm(texto);
-  const lista = ativas().filter(p => !t || norm([p.nome, p.codigo, p.aplicacao, p.categoria].join(" ")).includes(t));
+  const lista = ativas().filter(p => !t || norm([p.nome, p.codigo, p.aplicacao].join(" ")).includes(t));
   return lista.slice(0, lim);
 }
 const situacao = p => (Number(p.estoque) <= 0 ? '<span class="pill red">Zerada</span>' : precisaRepor(p) ? '<span class="pill amber">Repor</span>' : '<span class="pill green">OK</span>');
-const sugPeca = p => ({ valor: p, html: `<span><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao, p.localizacao].filter(Boolean).join(" · ") || p.categoria)}</small></span><span style="text-align:right"><b>${qt(p.estoque)} ${esc(p.unidade)}</b><small>${brl(p.preco_venda)}</small></span>` });
+const sugPeca = p => ({ valor: p, html: `<span><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao].filter(Boolean).join(" · ") || "—")}</small></span><span style="text-align:right"><b>${qt(p.estoque)} ${esc(p.unidade)}</b><small>${brl(p.preco_venda)}</small></span>` });
 
 // campo de peça: escolhida (com botão trocar) ou busca
 function campoPeca(id, pecaId, rotulo) {
@@ -441,16 +440,12 @@ function campoPeca(id, pecaId, rotulo) {
 // ---------- Cadastro de peça ----------
 function formPeca(p, preenche, aoSalvar) {
   const nova = !p;
-  p = p || Object.assign({ nome: "", codigo: "", aplicacao: "", categoria: "Geral", unidade: "un", localizacao: "", estoque_minimo: 1, preco_venda: "", custo: "" }, preenche || {});
-  const cats = [...new Set(CATEGORIAS.concat(S.pecas.map(x => x.categoria)).filter(Boolean))];
+  p = p || Object.assign({ nome: "", codigo: "", aplicacao: "", unidade: "un", estoque_minimo: 1, preco_venda: "", custo: "" }, preenche || {});
   abrirModal(nova ? "Cadastrar peça" : "Editar peça", `<form class="form" id="f-peca">
     <div class="field"><label>Nome da peça *</label><input class="input" name="nome" required maxlength="120" value="${esc(p.nome)}" placeholder="ex.: Pastilha de freio dianteira"></div>
     <div class="row2"><div class="field"><label>Código</label><input class="input" name="codigo" value="${esc(p.codigo)}"></div>
       <div class="field"><label>Serve na moto</label><input class="input" name="aplicacao" value="${esc(p.aplicacao)}" placeholder="ex.: CG 160, Fan"></div></div>
-    <div class="row3"><div class="field"><label>Categoria</label><input class="input" name="categoria" list="dl-cat" value="${esc(p.categoria)}"></div>
-      <div class="field"><label>Unidade</label><select class="input" name="unidade">${UNIDADES.map(u => `<option${u === p.unidade ? " selected" : ""}>${u}</option>`).join("")}</select></div>
-      <div class="field"><label>Local</label><input class="input" name="localizacao" value="${esc(p.localizacao)}" placeholder="prateleira"></div></div>
-    <datalist id="dl-cat">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist>
+    <div class="field"><label>Unidade</label><select class="input" name="unidade">${UNIDADES.map(u => `<option${u === p.unidade ? " selected" : ""}>${u}</option>`).join("")}</select></div>
     <div class="row3"><div class="field"><label>Estoque mínimo</label><input class="input" name="estoque_minimo" inputmode="decimal" value="${esc(qt(p.estoque_minimo))}"></div>
       <div class="field"><label>${nova ? "Custo (compra)" : "Custo médio"}</label><input class="input" name="custo" inputmode="decimal" value="${p.custo === "" ? "" : esc(String(p.custo).replace(".", ","))}" placeholder="0,00"></div>
       <div class="field"><label>Preço de venda</label><input class="input" name="preco_venda" inputmode="decimal" value="${p.preco_venda === "" ? "" : esc(String(p.preco_venda).replace(".", ","))}" placeholder="0,00"></div></div>
@@ -463,8 +458,8 @@ function formPeca(p, preenche, aoSalvar) {
       const nome = f.nome.value.trim(); if (!nome) return;
       const dup = ativas().find(x => x.id !== p.id && norm(x.nome) === norm(nome) && norm(x.aplicacao) === norm(f.aplicacao.value));
       if (dup && !(await confirmar("Peça parecida", `Já existe <b>${esc(dup.nome)}</b> cadastrada. Cadastrar outra assim mesmo?`, "Cadastrar")) ) return;
-      const dados = { nome, codigo: f.codigo.value.trim() || null, aplicacao: f.aplicacao.value.trim() || null, categoria: f.categoria.value.trim() || "Geral",
-        unidade: f.unidade.value, localizacao: f.localizacao.value.trim() || null, estoque_minimo: num(f.estoque_minimo.value), preco_venda: num(f.preco_venda.value), custo: num(f.custo.value) };
+      const dados = { nome, codigo: f.codigo.value.trim() || null, aplicacao: f.aplicacao.value.trim() || null,
+        unidade: f.unidade.value, estoque_minimo: num(f.estoque_minimo.value), preco_venda: num(f.preco_venda.value), custo: num(f.custo.value) };
       const ini = nova ? num(f.inicial.value) : 0;
       f.querySelector("[type=submit]").disabled = true;
       const r = await gravarE(async () => {
@@ -509,7 +504,7 @@ function detalhePeca(p) {
       <div class="card kpi"><span>Estoque</span><strong>${qt(p.estoque)}</strong><small>${situacao(p)} mín. ${qt(p.estoque_minimo)}</small></div>
       <div class="card kpi"><span>Custo médio</span><strong>${brl(p.custo)}</strong><small>venda ${brl(p.preco_venda)}</small></div>
       <div class="card kpi"><span>Vendidas</span><strong>${qt(vendidos)}</strong><small>${esc(p.unidade)}</small></div></div>
-    <p class="muted" style="margin:0 0 12px">${esc([p.codigo && "Código " + p.codigo, p.aplicacao && "Moto: " + p.aplicacao, p.categoria, p.localizacao && "Local: " + p.localizacao].filter(Boolean).join(" · "))}</p>
+    <p class="muted" style="margin:0 0 12px">${esc([p.codigo && "Código " + p.codigo, p.aplicacao && "Moto: " + p.aplicacao].filter(Boolean).join(" · "))}</p>
     <div class="acoes" style="margin-bottom:14px"><button class="btn primary" data-a="ent" type="button">${ic("entrada", 17)} Dar entrada</button><button class="btn" data-a="aj" type="button">Ajustar estoque</button><button class="btn" data-a="ed" type="button">Editar</button></div>
     <div class="card"><div class="card-head"><h2>Movimentações</h2><small>${movs.length ? "últimas " + movs.length : ""}</small></div><div class="lista">${movs.map(m => liMov(m, false)).join("") || '<div class="vazio">Nenhuma movimentação ainda.</div>'}</div></div>
     <div class="acoes" style="margin-top:14px"><button class="btn danger" data-a="del" type="button">${p.ativo === false ? "Reativar peça" : "Desativar peça"}</button></div>`, c => {
@@ -556,7 +551,7 @@ PAGINAS.painel = el => {
     </div>
     <div class="grid g2">
       <div class="card"><div class="card-head"><h2>Precisa repor</h2><button class="btn sm" data-rel="reposicao" type="button">Relatório</button></div>
-        <div class="lista">${repor.slice(0, 8).map(p => `<button class="li" data-peca="${p.id}" type="button"><span class="ico ${p.estoque <= 0 ? "sai" : "pro"}">!</span><div class="li-main"><b>${esc(p.nome)}</b><small>${esc(p.aplicacao || p.categoria)} · mínimo ${qt(p.estoque_minimo)}</small></div><div class="li-side"><b>${qt(p.estoque)} ${esc(p.unidade)}</b><small>comprar ${qt(sugestao(p))}</small></div></button>`).join("") || '<div class="vazio">Tudo acima do estoque mínimo.</div>'}</div></div>
+        <div class="lista">${repor.slice(0, 8).map(p => `<button class="li" data-peca="${p.id}" type="button"><span class="ico ${p.estoque <= 0 ? "sai" : "pro"}">!</span><div class="li-main"><b>${esc(p.nome)}</b><small>${esc(p.aplicacao ? p.aplicacao + " · " : "")}mínimo ${qt(p.estoque_minimo)}</small></div><div class="li-side"><b>${qt(p.estoque)} ${esc(p.unidade)}</b><small>comprar ${qt(sugestao(p))}</small></div></button>`).join("") || '<div class="vazio">Tudo acima do estoque mínimo.</div>'}</div></div>
       <div class="card"><div class="card-head"><h2>Mais procuradas (não temos)</h2><button class="btn sm" data-rel="procuradas" type="button">Relatório</button></div>
         <div class="lista">${proc.slice(0, 8).map(p => `<div class="li"><span class="ico pro">?</span><div class="li-main"><b>${esc(p.descricao)}</b><small>${esc([p.aplicacao, p.cliente].filter(Boolean).join(" · ") || "—")} · ${fmtData(p.ultima_procura)}</small></div><div class="li-side"><b>${p.vezes}×</b><small>${qt(p.quantidade)} un</small></div></div>`).join("") || '<div class="vazio">Nenhuma peça procurada pendente.</div>'}</div></div>
       <div class="card"><div class="card-head"><h2>Últimas movimentações</h2><button class="btn sm" data-rel="movimentacoes" type="button">Relatório</button></div>
@@ -838,27 +833,24 @@ PAGINAS.procuradas = el => {
 PAGINAS.pecas = el => {
   const t = norm(UI.pecasBusca);
   const filtroF = { todas: p => p.ativo !== false, repor: precisaRepor, zeradas: zerada, desativadas: p => p.ativo === false }[UI.pecasFiltro];
-  const lista = S.pecas.filter(filtroF).filter(p => !UI.pecasCat || p.categoria === UI.pecasCat)
-    .filter(p => !t || norm([p.nome, p.codigo, p.aplicacao, p.localizacao, p.categoria].join(" ")).includes(t));
-  const cats = [...new Set(ativas().map(p => p.categoria))].sort();
+  const lista = S.pecas.filter(filtroF)
+    .filter(p => !t || norm([p.nome, p.codigo, p.aplicacao].join(" ")).includes(t));
   const n = k => S.pecas.filter({ todas: p => p.ativo !== false, repor: precisaRepor, zeradas: zerada, desativadas: p => p.ativo === false }[k]).length;
   el.innerHTML = cab("Estoque de peças", "Tudo o que está cadastrado, com saldo, mínimo e preços.", `<a class="btn" href="#/precos">${ic("preco", 17)} Preços de venda</a><button class="btn primary" id="pc-nova" type="button">${ic("mais2", 17)} Cadastrar peça</button>`) + `
-  <div class="filtros"><div class="field" style="flex:1;min-width:200px"><label>Buscar</label><input class="input" id="pc-busca" placeholder="nome, código, moto, local" value="${esc(UI.pecasBusca)}"></div>
-    <div class="field"><label>Categoria</label><select class="input" id="pc-cat"><option value="">Todas</option>${cats.map(c => `<option${c === UI.pecasCat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></div></div>
+  <div class="filtros"><div class="field" style="flex:1;min-width:200px"><label>Buscar</label><input class="input" id="pc-busca" placeholder="nome, código, moto" value="${esc(UI.pecasBusca)}"></div></div>
   <div class="chips" style="margin-bottom:12px">${[["todas", "Todas"], ["repor", "Precisa repor"], ["zeradas", "Zeradas"], ["desativadas", "Desativadas"]].map(([k, nn]) => `<button class="chip" data-f="${k}" aria-pressed="${UI.pecasFiltro === k}" type="button">${nn} (${n(k)})</button>`).join("")}</div>
   <div class="card" id="pc-lista"></div>`;
   const desenhar = () => {
     const tt = norm(UI.pecasBusca);
-    const l = lista.filter(p => !tt || norm([p.nome, p.codigo, p.aplicacao, p.localizacao, p.categoria].join(" ")).includes(tt));
-    el.querySelector("#pc-lista").innerHTML = l.length ? `<div class="tabela-wrap esconde-cel"><table class="tab"><thead><tr><th>Peça</th><th>Categoria</th><th>Local</th><th class="n">Estoque</th><th class="n">Mínimo</th><th class="n">Custo</th><th class="n">Venda</th><th class="n">Valor estoque</th><th></th></tr></thead><tbody>
-      ${l.map(p => `<tr class="clic" data-peca="${p.id}"><td><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao].filter(Boolean).join(" · "))}</small></td><td>${esc(p.categoria)}</td><td>${esc(p.localizacao || "")}</td><td class="n"><b>${qt(p.estoque)}</b> ${esc(p.unidade)}</td><td class="n">${qt(p.estoque_minimo)}</td><td class="n">${brl(p.custo)}</td><td class="n">${brl(p.preco_venda)}</td><td class="n">${brl(Math.max(p.estoque, 0) * p.custo)}</td><td>${situacao(p)}</td></tr>`).join("")}
-      </tbody></table></div><div class="lista so-cel">${l.map(p => `<button class="li" data-peca="${p.id}" type="button"><div class="li-main"><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao, p.localizacao].filter(Boolean).join(" · ") || p.categoria)}</small></div><div class="li-side"><b>${qt(p.estoque)} ${esc(p.unidade)}</b><small>${situacao(p)}</small></div></button>`).join("")}</div>`
+    const l = lista.filter(p => !tt || norm([p.nome, p.codigo, p.aplicacao].join(" ")).includes(tt));
+    el.querySelector("#pc-lista").innerHTML = l.length ? `<div class="tabela-wrap esconde-cel"><table class="tab"><thead><tr><th>Peça</th><th class="n">Estoque</th><th class="n">Mínimo</th><th class="n">Custo</th><th class="n">Venda</th><th class="n">Valor estoque</th><th></th></tr></thead><tbody>
+      ${l.map(p => `<tr class="clic" data-peca="${p.id}"><td><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao].filter(Boolean).join(" · "))}</small></td><td class="n"><b>${qt(p.estoque)}</b> ${esc(p.unidade)}</td><td class="n">${qt(p.estoque_minimo)}</td><td class="n">${brl(p.custo)}</td><td class="n">${brl(p.preco_venda)}</td><td class="n">${brl(Math.max(p.estoque, 0) * p.custo)}</td><td>${situacao(p)}</td></tr>`).join("")}
+      </tbody></table></div><div class="lista so-cel">${l.map(p => `<button class="li" data-peca="${p.id}" type="button"><div class="li-main"><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao].filter(Boolean).join(" · ") || "—")}</small></div><div class="li-side"><b>${qt(p.estoque)} ${esc(p.unidade)}</b><small>${situacao(p)}</small></div></button>`).join("")}</div>`
       : `<div class="vazio">${S.pecas.length ? "Nenhuma peça neste filtro." : "Nenhuma peça cadastrada ainda. Toque em “Cadastrar peça”."}</div>`;
     el.querySelectorAll("#pc-lista [data-peca]").forEach(b => b.onclick = () => detalhePeca(pecaPorId(b.dataset.peca)));
   };
   desenhar();
   el.querySelector("#pc-busca").addEventListener("input", e => { UI.pecasBusca = e.target.value; desenhar(); });
-  el.querySelector("#pc-cat").onchange = e => { UI.pecasCat = e.target.value; render(); };
   el.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { UI.pecasFiltro = b.dataset.f; render(); });
   el.querySelector("#pc-nova").onclick = () => formPeca(null);
 };
@@ -866,18 +858,16 @@ PAGINAS.pecas = el => {
 // --- Preços de venda ---
 PAGINAS.precos = el => {
   const R = UI.precos;
-  const cats = [...new Set(ativas().map(p => p.categoria))].sort();
   el.innerHTML = cab("Preços de venda", "Ajuste o preço de cada peça. O lucro é o preço de venda menos o custo médio.",
     `<button class="btn primary" id="pr-salvar" type="button" disabled>Salvar preços</button>`) + `
-  <div class="filtros"><div class="field" style="flex:1;min-width:200px"><label>Buscar</label><input class="input" id="pr-busca" placeholder="nome, código, moto" value="${esc(R.busca)}"></div>
-    <div class="field"><label>Categoria</label><select class="input" id="pr-cat"><option value="">Todas</option>${cats.map(c => `<option${c === R.cat ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></div></div>
+  <div class="filtros"><div class="field" style="flex:1;min-width:200px"><label>Buscar</label><input class="input" id="pr-busca" placeholder="nome, código, moto" value="${esc(R.busca)}"></div></div>
   <div class="card card-pad filtros" style="align-items:end">
     <div class="field" style="min-width:150px"><label>Preço = custo + (%)</label><input class="input" id="pr-acr" inputmode="decimal" placeholder="ex.: 60" value="${esc(R.acrescimo)}"></div>
     <button class="btn" id="pr-aplicar" type="button">Aplicar nas peças da lista</button>
     <span class="hint" style="flex:1;min-width:200px">Preenche o novo preço das peças mostradas abaixo (só as que têm custo). Confira e toque em Salvar preços.</span>
   </div>
   <div class="card"><div class="lista" id="pr-lista"></div></div>`;
-  const visiveis = () => { const t = norm(R.busca); return ativas().filter(p => (!R.cat || p.categoria === R.cat) && (!t || norm([p.nome, p.codigo, p.aplicacao].join(" ")).includes(t))); };
+  const visiveis = () => { const t = norm(R.busca); return ativas().filter(p => (!t || norm([p.nome, p.codigo, p.aplicacao].join(" ")).includes(t))); };
   const alterados = () => Object.entries(R.novos).filter(([id, v]) => { const p = pecaPorId(id); return p && v !== "" && r2(num(v)) !== r2(p.preco_venda); });
   const linhaInfo = p => {
     const v = R.novos[p.id] !== undefined && R.novos[p.id] !== "" ? num(R.novos[p.id]) : p.preco_venda;
@@ -886,7 +876,7 @@ PAGINAS.precos = el => {
   const atualizaBotao = () => { const n = alterados().length; const b = el.querySelector("#pr-salvar"); b.disabled = !n; b.textContent = n ? `Salvar preços (${n})` : "Salvar preços"; };
   const desenhar = () => {
     const l = visiveis();
-    el.querySelector("#pr-lista").innerHTML = l.map(p => `<div class="li"><div class="li-main"><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao].filter(Boolean).join(" · ") || p.categoria)} · custo ${brl(p.custo)} · atual ${brl(p.preco_venda)}</small><small data-info="${p.id}">${linhaInfo(p)}</small></div>
+    el.querySelector("#pr-lista").innerHTML = l.map(p => `<div class="li"><div class="li-main"><b>${esc(p.nome)}</b><small>${esc([p.codigo, p.aplicacao].filter(Boolean).join(" · ") || "—")} · custo ${brl(p.custo)} · atual ${brl(p.preco_venda)}</small><small data-info="${p.id}">${linhaInfo(p)}</small></div>
       <div class="li-side" style="width:120px"><input class="input" data-preco="${p.id}" inputmode="decimal" placeholder="${esc(vNum(p.preco_venda) || "0,00")}" value="${esc(R.novos[p.id] ?? "")}" aria-label="Novo preço de ${esc(p.nome)}"></div></div>`).join("")
       || `<div class="vazio">${S.pecas.length ? "Nenhuma peça neste filtro." : "Nenhuma peça cadastrada ainda."}</div>`;
     el.querySelectorAll("[data-preco]").forEach(i => i.addEventListener("input", () => {
@@ -898,7 +888,6 @@ PAGINAS.precos = el => {
   };
   desenhar();
   el.querySelector("#pr-busca").addEventListener("input", e => { R.busca = e.target.value; desenhar(); });
-  el.querySelector("#pr-cat").onchange = e => { R.cat = e.target.value; desenhar(); };
   el.querySelector("#pr-acr").addEventListener("input", e => { R.acrescimo = e.target.value; });
   el.querySelector("#pr-aplicar").onclick = () => {
     const a = num(R.acrescimo); if (!(a > 0)) return toast("Informe a porcentagem sobre o custo.", true);
@@ -1061,20 +1050,20 @@ const GERAR = {
     const proc = S.procuradas.filter(p => p.status === "pendente");
     return { titulo: "Reposição de estoque", sub: "Peças que chegaram no estoque mínimo. Sugestão: comprar até o dobro do mínimo.",
       resumo: [["Peças para repor", l.length], ["Zeradas", l.filter(p => p.estoque <= 0).length], ["Custo estimado", brl(tot)], ["Procuradas pendentes", proc.length]],
-      tabelas: [{ titulo: "Peças para repor", cols: [["Código", "t"], ["Peça", "t"], ["Moto", "t"], ["Local", "t"], ["Estoque", "q"], ["Mínimo", "q"], ["Comprar", "q"], ["Custo un.", "r"], ["Custo estimado", "r"]],
-        linhas: l.map(p => [p.codigo, p.nome, p.aplicacao, p.localizacao, p.estoque, p.estoque_minimo, sugestao(p), p.custo, sugestao(p) * p.custo]),
-        rodape: ["", "Total", "", "", "", "", "", "", tot] },
+      tabelas: [{ titulo: "Peças para repor", cols: [["Código", "t"], ["Peça", "t"], ["Moto", "t"], ["Estoque", "q"], ["Mínimo", "q"], ["Comprar", "q"], ["Custo un.", "r"], ["Custo estimado", "r"]],
+        linhas: l.map(p => [p.codigo, p.nome, p.aplicacao, p.estoque, p.estoque_minimo, sugestao(p), p.custo, sugestao(p) * p.custo]),
+        rodape: ["", "Total", "", "", "", "", "", tot] },
       proc.length ? { titulo: "Também procuradas pelos clientes (não cadastradas ou sem estoque)", cols: [["Peça", "t"], ["Moto", "t"], ["Vezes", "q"], ["Qtd. pedida", "q"]],
         linhas: proc.sort((a, b) => b.vezes - a.vezes).map(p => [p.descricao, p.aplicacao, p.vezes, p.quantidade]) } : null].filter(Boolean) };
   },
   estoque() {
-    const l = ativas().slice().sort((a, b) => a.categoria.localeCompare(b.categoria) || a.nome.localeCompare(b.nome));
+    const l = ativas().slice().sort((a, b) => a.nome.localeCompare(b.nome));
     const vc = l.reduce((s, p) => s + Math.max(p.estoque, 0) * p.custo, 0), vv = l.reduce((s, p) => s + Math.max(p.estoque, 0) * p.preco_venda, 0);
     return { titulo: "Estoque atual", sub: "Posição de " + new Date().toLocaleString("pt-BR"),
       resumo: [["Itens cadastrados", l.length], ["Unidades", qt(l.reduce((s, p) => s + Math.max(p.estoque, 0), 0))], ["Valor de custo", brl(vc)], ["Valor de venda", brl(vv)], ["Lucro do estoque", brl(vv - vc)], ["Repor / zeradas", l.filter(precisaRepor).length + " / " + l.filter(zerada).length]],
-      tabelas: [{ cols: [["Código", "t"], ["Peça", "t"], ["Categoria", "t"], ["Local", "t"], ["Estoque", "q"], ["Mínimo", "q"], ["Custo", "r"], ["Venda", "r"], ["Valor custo", "r"], ["Situação", "s"]],
-        linhas: l.map(p => [p.codigo, p.nome + (p.aplicacao ? " (" + p.aplicacao + ")" : ""), p.categoria, p.localizacao, p.estoque, p.estoque_minimo, p.custo, p.preco_venda, Math.max(p.estoque, 0) * p.custo, p.estoque <= 0 ? "Zerada" : precisaRepor(p) ? "Repor" : "OK"]),
-        rodape: ["", "Total", "", "", l.reduce((s, p) => s + Math.max(p.estoque, 0), 0), "", "", "", vc, ""] }] };
+      tabelas: [{ cols: [["Código", "t"], ["Peça", "t"], ["Estoque", "q"], ["Mínimo", "q"], ["Custo", "r"], ["Venda", "r"], ["Valor custo", "r"], ["Situação", "s"]],
+        linhas: l.map(p => [p.codigo, p.nome + (p.aplicacao ? " (" + p.aplicacao + ")" : ""), p.estoque, p.estoque_minimo, p.custo, p.preco_venda, Math.max(p.estoque, 0) * p.custo, p.estoque <= 0 ? "Zerada" : precisaRepor(p) ? "Repor" : "OK"]),
+        rodape: ["", "Total", l.reduce((s, p) => s + Math.max(p.estoque, 0), 0), "", "", "", vc, ""] }] };
   },
   faltas() {
     const l = ativas().filter(zerada).sort((a, b) => a.nome.localeCompare(b.nome));

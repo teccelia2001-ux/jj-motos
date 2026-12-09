@@ -3,7 +3,7 @@
      próximo acesso com internet); sem sinal, usa a cópia guardada.
    - logo e ícones: CACHE PRIMEIRO.
    Os dados NÃO passam por aqui: vão direto da página para o Supabase. */
-var VERSAO = "jjmotos-v7";
+var VERSAO = "jjmotos-v8";
 var ESSENCIAIS = ["./", "./index.html", "./app.js", "./estilo.css", "./manifest.webmanifest",
   "./logo-jj-motos.webp", "./logo-jj-motos-960.webp", "./icones/icone-192.png", "./icones/icone-512.png",
   "./icones/icone-512-mascara.png", "./icones/icone-apple-180.png", "./icones/favicon-64.png"];
