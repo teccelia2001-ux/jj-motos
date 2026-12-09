@@ -3,8 +3,7 @@
 -- Pode rodar de novo sem estragar nada: só cria o que ainda não existe
 -- e recria as funções.
 --
--- Este projeto também guarda o app Gastos do Mês, que deixa qualquer pessoa
--- criar conta. Por isso estar logado NÃO basta: só quem está na tabela
+-- Estar logado NÃO basta: só quem está na tabela
 -- jj_usuarios enxerga e lança dados da oficina. Para dar acesso, crie a conta
 -- em Authentication > Users (Auto Confirm) e rode de novo este arquivo, ou o
 -- insert do fim com o e-mail novo.

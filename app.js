@@ -6,9 +6,9 @@
 "use strict";
 
 // ---------- Banco ----------
-// Endereço e chave publishable do projeto Supabase "OFICINA" (o mesmo banco do
-// Gastos do Mês). A chave pode ficar no site: quem protege os dados é a RLS,
-// que só libera quem está na tabela jj_usuarios.
+// Endereço e chave publishable do projeto Supabase "OFICINA". A chave pode
+// ficar no site: quem protege os dados é a RLS, que só libera quem está na
+// tabela jj_usuarios (estar logado não basta).
 const SERVIDOR = {
   url: "https://nkkgrxykcqkbbnibeswr.supabase.co",
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",

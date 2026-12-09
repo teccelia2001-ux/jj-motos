@@ -6,16 +6,14 @@ de estoque, faltas e lucro. Funciona no celular (instala como aplicativo) e no
 computador (painel com menu lateral).
 
 - Endereço: https://teccelia2001-ux.github.io/jj-motos/
-- Banco: Supabase, projeto **OFICINA** (`nkkgrxykcqkbbnibeswr`, sa-east-1) — o mesmo
-  banco do app Gastos do Mês. Endereço e chave publishable ficam no objeto
+- Banco: Supabase, projeto **OFICINA** (`nkkgrxykcqkbbnibeswr`, sa-east-1). Endereço e chave publishable ficam no objeto
   `SERVIDOR` do `app.js`.
 - Publicação: GitHub Pages a partir da `main`. Só o push muda o que está no ar.
 
 ## Montar o banco (uma vez)
 
-O banco é dividido com o Gastos do Mês, que deixa qualquer pessoa criar conta.
-Por isso **não** mexer em "Confirm email" nem em "Allow new users to sign up":
-quem protege a oficina é a lista `jj_usuarios`.
+Quem protege a oficina é a lista `jj_usuarios`: mesmo que alguém crie uma conta
+no projeto, sem estar na lista não vê nem grava nada.
 
 1. Authentication → Users → Add user → Create new user, para cada pessoa:
    `jeferson@jjmotos.app` e `joaozinho@jjmotos.app`, com a senha que quiser e
