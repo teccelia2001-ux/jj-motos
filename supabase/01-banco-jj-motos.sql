@@ -3,10 +3,9 @@
 -- Pode rodar de novo sem estragar nada: só cria o que ainda não existe
 -- e recria as funções.
 --
--- Estar logado NÃO basta: só quem está na tabela
--- jj_usuarios enxerga e lança dados da oficina. Para dar acesso, crie a conta
--- em Authentication > Users (Auto Confirm) e rode de novo este arquivo, ou o
--- insert do fim com o e-mail novo.
+-- Estar logado NÃO basta: só quem está na tabela jj_usuarios enxerga e lança
+-- dados da oficina. O administrador (jeferson20020701@gmail.com, no fim do
+-- arquivo) cria e gerencia os outros usuários pela tela Usuários do app.
 
 
 -- Peças cadastradas. "estoque" e "custo" (custo médio) são mantidos pelo banco
@@ -254,11 +253,16 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Acesso: só os usuários da oficina (lista abaixo). Entre eles, todos veem tudo.
+-- Acesso: só os usuários da oficina (lista jj_usuarios). Entre eles, todos veem
+-- tudo; quem tem papel "admin" também cria e gerencia usuários pela tela
+-- Usuários do app (funções jj_*_usuario abaixo).
 create table if not exists public.jj_usuarios (
   user_id   uuid primary key references auth.users(id) on delete cascade,
   criado_em timestamptz not null default now()
 );
+alter table public.jj_usuarios add column if not exists nome text;
+alter table public.jj_usuarios add column if not exists papel text not null default 'usuario'
+  check (papel in ('admin', 'usuario'));
 alter table public.jj_usuarios enable row level security;
 revoke all on public.jj_usuarios from anon, authenticated;
 
@@ -267,8 +271,122 @@ create or replace function public.jj_membro() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.jj_usuarios where user_id = auth.uid())
 $$;
-revoke execute on function public.jj_membro() from public, anon;
-grant execute on function public.jj_membro() to authenticated;
+
+create or replace function public.jj_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.jj_usuarios where user_id = auth.uid() and papel = 'admin')
+$$;
+
+-- quem sou eu (o app chama ao entrar; sem linha = sem acesso)
+create or replace function public.jj_eu() returns table (nome text, papel text, email text)
+language sql stable security definer set search_path = public as $$
+  select coalesce(j.nome, split_part(u.email, '@', 1)), j.papel, u.email::text
+    from public.jj_usuarios j join auth.users u on u.id = j.user_id
+   where j.user_id = auth.uid()
+$$;
+
+create or replace function public.jj_listar_usuarios()
+returns table (user_id uuid, nome text, email text, papel text, criado_em timestamptz, ultimo_acesso timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.jj_admin() then raise exception 'Só o administrador gerencia usuários'; end if;
+  return query
+    select j.user_id, coalesce(j.nome, split_part(u.email, '@', 1)), u.email::text, j.papel, j.criado_em, u.last_sign_in_at
+      from public.jj_usuarios j join auth.users u on u.id = j.user_id
+     order by j.papel, 2;
+end $$;
+
+-- Cria a conta de login (já confirmada) e dá acesso. Usuário sem "@" vira
+-- usuario@jjmotos.app; se a conta já existir, só dá o acesso.
+create or replace function public.jj_criar_usuario(p_usuario text, p_senha text, p_nome text, p_papel text)
+returns uuid
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_email text := lower(trim(p_usuario));
+  v_id uuid;
+begin
+  if not public.jj_admin() then raise exception 'Só o administrador gerencia usuários'; end if;
+  if v_email = '' then raise exception 'Informe o usuário'; end if;
+  if position('@' in v_email) = 0 then
+    if v_email !~ '^[a-z0-9._-]+$' then raise exception 'Usuário só pode ter letras sem acento, números, ponto e traço'; end if;
+    v_email := v_email || '@jjmotos.app';
+  end if;
+  if coalesce(p_papel, 'usuario') not in ('admin', 'usuario') then raise exception 'Papel inválido'; end if;
+
+  select id into v_id from auth.users where lower(email) = v_email;
+  if v_id is null then
+    if length(coalesce(p_senha, '')) < 6 then raise exception 'A senha precisa ter pelo menos 6 caracteres'; end if;
+    v_id := gen_random_uuid();
+    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                            raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                            confirmation_token, recovery_token, email_change_token_new, email_change)
+    values ('00000000-0000-0000-0000-000000000000', v_id, 'authenticated', 'authenticated', v_email,
+            crypt(p_senha, gen_salt('bf')), now(),
+            '{"provider":"email","providers":["email"]}'::jsonb, jsonb_build_object('nome', p_nome), now(), now(),
+            '', '', '', '');
+    insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values (v_id::text, v_id, jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true),
+            'email', now(), now(), now());
+  elsif exists (select 1 from public.jj_usuarios where user_id = v_id) then
+    raise exception 'Esse usuário já tem acesso';
+  end if;
+
+  insert into public.jj_usuarios (user_id, nome, papel)
+    values (v_id, nullif(trim(p_nome), ''), coalesce(p_papel, 'usuario'));
+  return v_id;
+end $$;
+
+-- nunca deixa a oficina sem administrador
+create or replace function public.jj_sobra_admin(p_user uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.jj_usuarios where papel = 'admin' and user_id <> p_user)
+$$;
+
+create or replace function public.jj_alterar_usuario(p_user uuid, p_nome text, p_papel text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.jj_admin() then raise exception 'Só o administrador gerencia usuários'; end if;
+  if p_papel not in ('admin', 'usuario') then raise exception 'Papel inválido'; end if;
+  if p_papel <> 'admin' and not public.jj_sobra_admin(p_user) then
+    raise exception 'A oficina precisa de pelo menos um administrador';
+  end if;
+  update public.jj_usuarios set nome = nullif(trim(p_nome), ''), papel = p_papel where user_id = p_user;
+  if not found then raise exception 'Usuário não encontrado'; end if;
+end $$;
+
+create or replace function public.jj_trocar_senha_usuario(p_user uuid, p_senha text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.jj_admin() then raise exception 'Só o administrador gerencia usuários'; end if;
+  if length(coalesce(p_senha, '')) < 6 then raise exception 'A senha precisa ter pelo menos 6 caracteres'; end if;
+  if not exists (select 1 from public.jj_usuarios where user_id = p_user) then raise exception 'Usuário não encontrado'; end if;
+  update auth.users set encrypted_password = crypt(p_senha, gen_salt('bf')), updated_at = now() where id = p_user;
+end $$;
+
+-- Tira o acesso. Conta criada pelo app (@jjmotos.app) é apagada junto; conta de
+-- e-mail de verdade só perde o acesso à oficina.
+create or replace function public.jj_remover_usuario(p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_email text;
+begin
+  if not public.jj_admin() then raise exception 'Só o administrador gerencia usuários'; end if;
+  if p_user = auth.uid() then raise exception 'Você não pode remover o seu próprio acesso'; end if;
+  if not public.jj_sobra_admin(p_user) then raise exception 'A oficina precisa de pelo menos um administrador'; end if;
+  delete from public.jj_usuarios where user_id = p_user;
+  select email into v_email from auth.users where id = p_user;
+  if v_email like '%@jjmotos.app' then delete from auth.users where id = p_user; end if;
+end $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['jj_membro()', 'jj_admin()', 'jj_eu()', 'jj_listar_usuarios()',
+    'jj_criar_usuario(text,text,text,text)', 'jj_sobra_admin(uuid)', 'jj_alterar_usuario(uuid,text,text)',
+    'jj_trocar_senha_usuario(uuid,text)', 'jj_remover_usuario(uuid)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
 
 alter table public.pecas      enable row level security;
 alter table public.clientes   enable row level security;
@@ -294,12 +412,10 @@ grant execute on function public.jj_registrar_venda(uuid,text,text,text,jsonb,nu
 grant execute on function public.jj_cancelar_venda(uuid) to authenticated;
 grant execute on function public.jj_registrar_procura(text,text,numeric,text,text,text) to authenticated;
 
--- Usuários da oficina. Contas que ainda não existem são ignoradas: crie em
--- Authentication > Users e rode este trecho de novo.
-insert into public.jj_usuarios (user_id)
-  select id from auth.users
-   where lower(email) in ('jeferson@jjmotos.app', 'joaozinho@jjmotos.app')
-on conflict do nothing;
+-- Administrador da oficina. Os outros usuários são criados pela tela Usuários do app.
+insert into public.jj_usuarios (user_id, nome, papel)
+  select id, 'Jeferson', 'admin' from auth.users where lower(email) = 'jeferson20020701@gmail.com'
+on conflict (user_id) do update set papel = 'admin';
 
--- Conferência: deve listar os usuários com acesso.
-select u.email from public.jj_usuarios j join auth.users u on u.id = j.user_id;
+-- Conferência: deve listar o administrador.
+select u.email, j.papel from public.jj_usuarios j join auth.users u on u.id = j.user_id;

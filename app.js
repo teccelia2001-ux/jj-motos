@@ -64,11 +64,13 @@ const P = {
   lixo: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 15h10l1-15"/>',
   zap: '<path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/>',
   sair: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.7c2.2.6 3.5 2.4 3.5 5.3"/>',
+  chave: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2"/><path d="m17 6 3 3"/><path d="m14 9 2 2"/>',
 };
 const ic = (n, s = 19) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
 
 // ---------- Estado ----------
-const S = { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], carregado: false, usuario: "" };
+const S = { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], carregado: false, usuario: "", papel: "usuario", usuarios: null };
 const UI = {
   pagina: "painel",
   entrada: { peca_id: null, quantidade: "", custo_unit: "", fornecedor: "", data: hoje(), observacao: "" },
@@ -213,6 +215,26 @@ const Local = (() => {
           db.movimentos.filter(m => m.venda_id === a.p_venda).forEach(desfazMov);
           db.movimentos = db.movimentos.filter(m => m.venda_id !== a.p_venda);
           db.vendas.find(v => v.id === a.p_venda).cancelada = true;
+        } else if (nome === "jj_eu") {
+          res = [{ nome: "teste", papel: "admin", email: "teste@jjmotos.app" }];
+        } else if (nome.startsWith("jj_") && nome.endsWith("usuario") || nome === "jj_listar_usuarios") {
+          db.usuarios = db.usuarios || [{ user_id: "teste", nome: "teste", email: "teste@jjmotos.app", papel: "admin", criado_em: agora(), ultimo_acesso: agora() }];
+          const u = db.usuarios.find(x => x.user_id === a.p_user);
+          if (nome === "jj_listar_usuarios") res = clone(db.usuarios);
+          else if (nome === "jj_criar_usuario") {
+            let e = String(a.p_usuario || "").trim().toLowerCase(); if (!e) throw new Error("Informe o usuário");
+            if (!e.includes("@")) { if (!/^[a-z0-9._-]+$/.test(e)) throw new Error("Usuário só pode ter letras sem acento, números, ponto e traço"); e += "@jjmotos.app"; }
+            if (db.usuarios.some(x => x.email === e)) throw new Error("Esse usuário já tem acesso");
+            if (String(a.p_senha || "").length < 6) throw new Error("A senha precisa ter pelo menos 6 caracteres");
+            res = uuid(); db.usuarios.push({ user_id: res, nome: a.p_nome || e.split("@")[0], email: e, papel: a.p_papel, criado_em: agora(), ultimo_acesso: null });
+          } else if (nome === "jj_alterar_usuario") {
+            if (a.p_papel !== "admin" && !db.usuarios.some(x => x.papel === "admin" && x.user_id !== a.p_user)) throw new Error("A oficina precisa de pelo menos um administrador");
+            u.nome = a.p_nome; u.papel = a.p_papel;
+          } else if (nome === "jj_trocar_senha_usuario") { if (String(a.p_senha || "").length < 6) throw new Error("A senha precisa ter pelo menos 6 caracteres"); }
+          else if (nome === "jj_remover_usuario") {
+            if (a.p_user === "teste") throw new Error("Você não pode remover o seu próprio acesso");
+            db.usuarios = db.usuarios.filter(x => x.user_id !== a.p_user);
+          }
         } else if (nome === "jj_registrar_procura") {
           const d = String(a.p_descricao || "").trim(); if (!d) throw new Error("Descreva a peça procurada");
           const ex = db.procuradas.find(p => p.status === "pendente" && norm(p.descricao) === norm(d) && norm(p.aplicacao) === norm(a.p_aplicacao));
@@ -253,7 +275,7 @@ async function gravarE(fn, okMsg) {
     desenharNav();
     if (novas.length) toast("Atenção: " + novas.map(p => p.nome).join(", ") + (novas.length > 1 ? " chegaram" : " chegou") + " no estoque mínimo — já está no relatório de reposição.", true, 7000);
     else if (okMsg) toast(typeof okMsg === "function" ? okMsg(r) : okMsg);
-    return r === undefined ? true : r;
+    return r == null ? true : r;   // função sem retorno (void) também é sucesso
   } catch (e) {
     toast(e.message || "Não foi possível gravar.", true, 6000);
     return false;
@@ -294,27 +316,34 @@ const NAV = [
   { label: "Cadastros", items: [
     { id: "pecas", nome: "Estoque de peças", curto: "Estoque", ic: "caixa", badge: () => S.pecas.filter(precisaRepor).length },
     { id: "clientes", nome: "Clientes", ic: "cliente" },
+    { id: "usuarios", nome: "Usuários", ic: "usuarios", admin: true },
   ] },
   { label: "Relatórios", items: [{ id: "relatorios", nome: "Relatórios", ic: "relatorio" }] },
 ];
 const TODOS = NAV.flatMap(g => g.items);
 function desenharNav() {
   const b = it => { const n = it.badge ? it.badge() : 0; return n ? `<b class="badge ${it.cor || ""}">${n}</b>` : ""; };
-  $("sb-nav").innerHTML = NAV.map(g => `<div class="sb-section"><div class="sb-section-label">${g.label}</div>${g.items.map(it =>
+  const vis = it => !it.admin || S.papel === "admin";
+  $("sb-nav").innerHTML = NAV.map(g => `<div class="sb-section"><div class="sb-section-label">${g.label}</div>${g.items.filter(vis).map(it =>
     `<a class="sb-item${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic)}<span>${it.nome}</span>${b(it)}</a>`).join("")}</div>`).join("");
   const baixo = ["painel", "entrada", "saida", "procuradas"].map(id => TODOS.find(x => x.id === id));
-  const noMais = ["pecas", "clientes", "relatorios"].includes(UI.pagina);
+  const mais = ["pecas", "clientes", "relatorios", "usuarios"].filter(id => vis(TODOS.find(x => x.id === id)));
+  const noMais = mais.includes(UI.pagina);
   const nMais = S.pecas.filter(precisaRepor).length;
   $("bnav").innerHTML = baixo.map(it => `<a class="bn${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic, 22)}${b(it)}<span>${it.curto || it.nome}</span></a>`).join("")
     + `<button class="bn${noMais ? " active" : ""}" id="bn-mais" type="button">${ic("mais", 22)}${nMais ? `<b class="badge">${nMais}</b>` : ""}<span>Mais</span></button>`;
-  $("bn-mais").onclick = () => abrirModal("Mais opções", `<div class="lista card">${["pecas", "clientes", "relatorios"].map(id => { const it = TODOS.find(x => x.id === id); return `<a class="li" href="#/${id}" data-fechar style="text-decoration:none;color:inherit"><span class="ico aju">${ic(it.ic)}</span><div class="li-main"><b>${it.nome}</b></div>${b(it)}</a>`; }).join("")}
+  $("bn-mais").onclick = () => abrirModal("Mais opções", `<div class="lista card">${mais.map(id => { const it = TODOS.find(x => x.id === id); return `<a class="li" href="#/${id}" data-fechar style="text-decoration:none;color:inherit"><span class="ico aju">${ic(it.ic)}</span><div class="li-main"><b>${it.nome}</b></div>${b(it)}</a>`; }).join("")}
+    <button class="li" data-acao="senha" type="button"><span class="ico aju">${ic("chave")}</span><div class="li-main"><b>Trocar minha senha</b></div></button>
     <button class="li" data-acao="sair" type="button"><span class="ico sai">${ic("sair")}</span><div class="li-main"><b>Sair</b><small>${esc(S.usuario)}</small></div></button></div>`);
   const atual = TODOS.find(x => x.id === UI.pagina);
   $("mtop-sub").textContent = atual ? atual.nome : "Estoque de peças";
 }
 function irPara(id) { if (location.hash !== "#/" + id) location.hash = "#/" + id; else render(); }
 window.addEventListener("hashchange", () => { fecharModal(); render(); window.scrollTo(0, 0); });
-document.addEventListener("click", e => { if (e.target.closest("[data-acao=sair]")) { fecharModal(); sair(); } });
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-acao=sair]")) { fecharModal(); sair(); }
+  else if (e.target.closest("[data-acao=senha]")) trocarMinhaSenha();
+});
 
 function render() {
   const id = (location.hash.match(/^#\/([\w-]+)/) || [])[1];
@@ -828,6 +857,86 @@ function detalheCliente(c) {
   });
 }
 
+// ---------- Usuários (só administrador) ----------
+const nomePapel = p => (p === "admin" ? "Administrador" : "Usuário");
+async function carregarUsuarios() {
+  try { S.usuarios = await B.rpc("jj_listar_usuarios", {}); }
+  catch (e) { S.usuarios = []; toast(e.message, true, 6000); }
+}
+PAGINAS.usuarios = el => {
+  if (S.papel !== "admin") { el.innerHTML = cab("Usuários", "Só o administrador gerencia usuários.") + '<div class="card vazio">Sem permissão.</div>'; return; }
+  el.innerHTML = cab("Usuários", "Quem pode entrar no app da oficina.", `<button class="btn primary" id="us-novo" type="button">${ic("mais2", 17)} Novo usuário</button>`) + `
+    <div class="card"><div class="lista" id="us-lista"><div class="vazio">Carregando…</div></div></div>
+    <p class="hint" style="margin:12px 2px 0">Administrador cria e muda usuários e senhas. Usuário só lança entradas, saídas e procuradas e vê os relatórios.</p>`;
+  const desenhar = () => {
+    const l = S.usuarios || [];
+    el.querySelector("#us-lista").innerHTML = l.map(u => `<button class="li" data-us="${u.user_id}" type="button"><span class="ico ${u.papel === "admin" ? "sai" : "aju"}">${esc((u.nome || "?").slice(0, 1).toUpperCase())}</span>
+      <div class="li-main"><b>${esc(u.nome)}</b><small>entra com: ${esc(u.email.endsWith("@" + DOMINIO) ? u.email.split("@")[0] : u.email)}</small></div>
+      <div class="li-side"><span class="pill ${u.papel === "admin" ? "red" : "gray"}">${nomePapel(u.papel)}</span><small>${u.ultimo_acesso ? "último acesso " + fmtHora(u.ultimo_acesso) : "nunca entrou"}</small></div></button>`).join("")
+      || '<div class="vazio">Nenhum usuário.</div>';
+    el.querySelectorAll("[data-us]").forEach(b => b.onclick = () => formUsuario(S.usuarios.find(u => u.user_id === b.dataset.us)));
+  };
+  if (S.usuarios) desenhar();
+  carregarUsuarios().then(() => { if (UI.pagina === "usuarios") desenhar(); });
+  el.querySelector("#us-novo").onclick = () => formUsuario(null);
+};
+function formUsuario(u) {
+  const novo = !u;
+  const eu = u && u.email === sessaoEmail();
+  abrirModal(novo ? "Novo usuário" : u.nome, `<form class="form" id="f-us">
+    <div class="field"><label>Nome *</label><input class="input" name="nome" required maxlength="60" value="${esc(u ? u.nome : "")}" placeholder="ex.: Joãozinho"></div>
+    ${novo ? `<div class="field"><label>Usuário para entrar *</label><input class="input" name="usuario" required autocapitalize="none" autocomplete="off" placeholder="ex.: joaozinho"><span class="hint">Sem acento e sem espaço. Também aceita um e-mail.</span></div>
+      <div class="field"><label>Senha *</label><input class="input" name="senha" required minlength="6" autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>`
+      : `<p class="muted" style="margin:0">Entra com <b>${esc(u.email.endsWith("@" + DOMINIO) ? u.email.split("@")[0] : u.email)}</b>${eu ? " (é você)" : ""}</p>`}
+    <div class="field"><label>Papel</label><select class="input" name="papel"><option value="usuario">Usuário: lança e consulta</option><option value="admin">Administrador: também gerencia usuários</option></select></div>
+    <div class="acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="submit">${novo ? "Criar usuário" : "Salvar"}</button></div>
+    ${novo ? "" : `<div class="card card-pad" style="margin-top:6px"><div class="field"><label>Nova senha</label><input class="input" name="nova" minlength="6" autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>
+      <button class="btn block" type="button" id="us-senha" style="margin-top:10px">${ic("chave", 17)} Trocar a senha</button></div>
+      ${eu ? "" : `<button class="btn danger block" type="button" id="us-remover">Remover acesso</button>`}`}
+  </form>`, c => {
+    const f = c.querySelector("#f-us"); f.papel.value = u ? u.papel : "usuario"; f.nome.focus();
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const ok = await gravarE(() => (novo
+        ? B.rpc("jj_criar_usuario", { p_usuario: f.usuario.value, p_senha: f.senha.value, p_nome: f.nome.value, p_papel: f.papel.value })
+        : B.rpc("jj_alterar_usuario", { p_user: u.user_id, p_nome: f.nome.value, p_papel: f.papel.value })), novo ? "Usuário criado. Já pode entrar no app." : "Usuário salvo.");
+      if (ok) { fecharModal(); await carregarUsuarios(); render(); }
+    };
+    if (novo) return;
+    c.querySelector("#us-senha").onclick = async () => {
+      if (f.nova.value.length < 6) return toast("A senha precisa ter pelo menos 6 caracteres.", true);
+      if (await gravarE(() => B.rpc("jj_trocar_senha_usuario", { p_user: u.user_id, p_senha: f.nova.value }), "Senha trocada. Passe a nova senha para " + u.nome + ".")) fecharModal();
+    };
+    const rm = c.querySelector("#us-remover");
+    if (rm) rm.onclick = async () => {
+      const app = u.email.endsWith("@" + DOMINIO);
+      if (!(await confirmar("Remover acesso", `<b>${esc(u.nome)}</b> não vai mais conseguir entrar no app.${app ? " A conta de login é apagada e não dá para desfazer; para voltar, crie de novo." : " A conta de e-mail continua existindo, só perde o acesso à oficina."} O que ele lançou continua nos relatórios.`, "Remover acesso", true))) return;
+      if (await gravarE(() => B.rpc("jj_remover_usuario", { p_user: u.user_id }), "Acesso removido.")) { await carregarUsuarios(); render(); }
+    };
+  });
+}
+const sessaoEmail = () => (B === Local ? "teste@jjmotos.app" : sessao && sessao.email);
+function trocarMinhaSenha() {
+  abrirModal("Trocar minha senha", `<form class="form" id="f-ms">
+    <div class="field"><label>Nova senha</label><input class="input" name="a" type="password" required minlength="6" autocomplete="new-password"></div>
+    <div class="field"><label>Repita a nova senha</label><input class="input" name="b" type="password" required minlength="6" autocomplete="new-password"></div>
+    <div class="acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary">Trocar senha</button></div></form>`, c => {
+    const f = c.querySelector("#f-ms"); f.a.focus();
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (f.a.value !== f.b.value) return toast("As duas senhas não são iguais.", true);
+      if (B === Local) { fecharModal(); return toast("Modo teste: nada foi trocado."); }
+      try {
+        const tk = await token();
+        const r = await fetch(SERVIDOR.url + "/auth/v1/user", { method: "PUT", headers: { apikey: SERVIDOR.chave, Authorization: "Bearer " + tk, "Content-Type": "application/json" }, body: JSON.stringify({ password: f.a.value }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(/should be different/i.test(j.msg || j.message || "") ? "A nova senha precisa ser diferente da atual." : (j.msg || j.message || "Não foi possível trocar a senha."));
+        fecharModal(); toast("Senha trocada.");
+      } catch (x) { toast(x.message, true, 6000); }
+    };
+  });
+}
+
 // ---------- Relatórios ----------
 const RELS = [
   { id: "reposicao", nome: "Reposição", desc: "Peças no estoque mínimo ou abaixo, com quanto comprar.", ic: "entrada" },
@@ -1014,18 +1123,19 @@ function mostrar(logado) { $("login").hidden = logado; $("app").hidden = !logado
 async function entrarNoApp(banco, usuario) {
   if (banco === Remoto) {
     // estar logado não basta: a conta precisa estar na lista da oficina
-    let membro = false, msg = "";
-    try { membro = await rest("POST", "rpc/jj_membro", {}); }
-    catch (e) { msg = /jj_membro|schema cache/i.test(e.message) ? "O banco da oficina ainda não foi montado. Rode o arquivo SQL no Supabase." : e.message; }
-    if (membro !== true) {
+    let eu = null, msg = "";
+    try { eu = ((await rest("POST", "rpc/jj_eu", {})) || [])[0]; }
+    catch (e) { msg = /jj_eu|schema cache/i.test(e.message) ? "O banco da oficina ainda não foi montado. Rode o arquivo SQL no Supabase." : e.message; }
+    if (!eu) {
       if (!sessao) return;   // a sessão caiu: já voltou para a tela de entrada
       sair();
-      $("l-erro").textContent = msg || "Este usuário não tem acesso à oficina. Peça para incluí-lo na lista jj_usuarios.";
+      $("l-erro").textContent = msg || "Este usuário não tem acesso à oficina. Peça ao administrador para criar o seu acesso.";
       $("l-erro").hidden = false;
       return;
     }
-  }
-  B = banco; S.usuario = usuario; S.carregado = false;
+    usuario = eu.nome; S.papel = eu.papel;
+  } else S.papel = "admin";
+  B = banco; S.usuario = usuario; S.carregado = false; S.usuarios = null;
   $("sb-user").textContent = usuario + (banco === Local ? " · modo teste" : "");
   mostrar(true); render();
   await recarregar();
@@ -1036,7 +1146,7 @@ function sair() {
   const tk = sessao && sessao.access;
   if (tk && configurado) fetch(SERVIDOR.url + "/auth/v1/logout", { method: "POST", headers: { apikey: SERVIDOR.chave, Authorization: "Bearer " + tk } }).catch(() => {});
   sessao = null; gravar(CHAVE_SESSAO, null); gravar("jjmotos.modo", null);
-  B = null; Object.assign(S, { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], carregado: false });
+  B = null; Object.assign(S, { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], carregado: false, papel: "usuario", usuarios: null });
   mostrar(false);
 }
 $("l-teste").hidden = !testeLiberado;

@@ -15,13 +15,17 @@ computador (painel com menu lateral).
 Quem protege a oficina é a lista `jj_usuarios`: mesmo que alguém crie uma conta
 no projeto, sem estar na lista não vê nem grava nada.
 
-1. Authentication → Users → Add user → Create new user, para cada pessoa:
-   `jeferson@jjmotos.app` e `joaozinho@jjmotos.app`, com a senha que quiser e
-   **Auto Confirm User** marcado. No app entra só com `jeferson` / `joaozinho`.
+1. A conta do administrador (`jeferson20020701@gmail.com`) é criada em
+   Authentication → Users, com Auto Confirm.
 2. SQL Editor → New query → colar `supabase/01-banco-jj-motos.sql` → Run.
-   O resultado no fim lista os e-mails com acesso.
-3. Pessoa nova: criar a conta como no passo 1, trocar os e-mails no `insert` do
-   fim do SQL e rodar só esse trecho.
+   O resultado no fim mostra o administrador.
+3. O resto é pelo app, menu **Usuários** (só aparece para administrador): criar
+   usuário (login curto, como `joaozinho`, vira `joaozinho@jjmotos.app` já
+   confirmado), trocar senha, mudar papel e remover acesso. Cada um troca a
+   própria senha em **Trocar minha senha**.
+
+Papéis: **administrador** gerencia usuários; **usuário** lança e consulta. O banco
+não deixa a oficina ficar sem administrador nem o administrador se remover.
 
 ## Regras que ficam no banco
 
