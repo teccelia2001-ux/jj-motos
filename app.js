@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 6;
+const VERSAO_APP = 7;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -67,6 +67,7 @@ const P = {
   excel: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="m9 12 6 6M15 12l-6 6"/>',
   lixo: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 15h10l1-15"/>',
   zap: '<path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12z"/>',
+  lua: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   sair: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   usuarios: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.7c2.2.6 3.5 2.4 3.5 5.3"/>',
   preco: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
@@ -343,6 +344,7 @@ function desenharNav() {
   $("bnav").innerHTML = baixo.map(it => `<a class="bn${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic, 22)}${b(it)}<span>${it.curto || it.nome}</span></a>`).join("")
     + `<button class="bn${noMais ? " active" : ""}" id="bn-mais" type="button">${ic("mais", 22)}${nMais ? `<b class="badge">${nMais}</b>` : ""}<span>Mais</span></button>`;
   $("bn-mais").onclick = () => abrirModal("Mais opções", `<div class="lista card">${mais.map(id => { const it = TODOS.find(x => x.id === id); return `<a class="li" href="#/${id}" data-fechar style="text-decoration:none;color:inherit"><span class="ico aju">${ic(it.ic)}</span><div class="li-main"><b>${it.nome}</b></div>${b(it)}</a>`; }).join("")}
+    <button class="li tema-btn" data-acao="tema" type="button"><span class="ico aju">${ic("lua")}</span><div class="li-main"><b><span class="tema-escuro">Tela escura</span><span class="tema-claro">Tela clara</span></b></div></button>
     <button class="li" data-acao="sair" type="button"><span class="ico sai">${ic("sair")}</span><div class="li-main"><b>Sair</b><small>${esc(S.usuario)}</small></div></button></div>
     <div class="versao">Versão ${VERSAO_APP} <button class="btn sm ghost" data-acao="atualizar" type="button">${ic("atualizar", 14)} Procurar atualização</button></div>`);
   const atual = TODOS.find(x => x.id === UI.pagina);
@@ -352,8 +354,15 @@ function irPara(id) { if (location.hash !== "#/" + id) location.hash = "#/" + id
 window.addEventListener("hashchange", () => { fecharModal(); render(); window.scrollTo(0, 0); });
 document.addEventListener("click", e => {
   if (e.target.closest("[data-acao=sair]")) { fecharModal(); sair(); }
+  else if (e.target.closest("[data-acao=tema]")) trocarTema();
   else if (e.target.closest("[data-acao=atualizar]")) procurarAtualizacao(e.target.closest("[data-acao=atualizar]"));
 });
+function trocarTema() {
+  const t = document.documentElement.dataset.tema === "escuro" ? "claro" : "escuro";
+  document.documentElement.dataset.tema = t;
+  try { localStorage.setItem("jjmotos.tema", t); } catch {}
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === "escuro" ? "#11151d" : "#ffffff";
+}
 // compara com a versão publicada; se houver nova, limpa a cópia guardada e recarrega
 async function procurarAtualizacao(btn) {
   if (navigator.onLine === false) return toast("Sem internet para procurar atualização.", true);

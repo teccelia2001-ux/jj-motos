@@ -16,6 +16,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="estilo.css">
+<script>
+  // tela escura: escolha guardada no aparelho; sem escolha, segue o celular/computador
+  (function () {
+    var t = null; try { t = localStorage.getItem("jjmotos.tema"); } catch (e) {}
+    if (!t) t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro";
+    document.documentElement.dataset.tema = t;
+    document.querySelector('meta[name="theme-color"]').content = t === "escuro" ? "#11151d" : "#ffffff";
+  })();
+</script>
 </head>
 <body>
 <div class="fundo" aria-hidden="true"><i></i></div>
@@ -49,6 +58,9 @@
     <div class="sb-foot">
       <div class="sb-user" id="sb-user"></div>
       <div class="versao" id="sb-versao"></div>
+      <button class="sb-item tema-btn" data-acao="tema" type="button">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <span class="tema-escuro">Tela escura</span><span class="tema-claro">Tela clara</span></button>
       <button class="sb-item" data-acao="sair" type="button">
         <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
         <span>Sair</span></button>
