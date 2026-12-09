@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JJ Motos — Estoque de Peças</title>
+<meta name="description" content="Entrada e saída de peças, estoque mínimo, vendas por cliente, peças procuradas e relatórios da JJ Motos.">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icones/favicon-64.png">
+<link rel="apple-touch-icon" href="icones/icone-apple-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JJ Motos">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- Tela de entrada -->
+<section id="login" class="login" hidden>
+  <div class="login-card">
+    <img src="logo-jj-motos-960.webp" alt="JJ Motos — Jeferson e Joãozinho" class="login-logo">
+    <h1>Estoque de Peças</h1>
+    <p class="muted">Entre com o usuário da oficina.</p>
+    <form id="l-form" class="form">
+      <div class="field"><label for="l-user">Usuário</label>
+        <input id="l-user" class="input" autocomplete="username" autocapitalize="none" required placeholder="ex.: jeferson"></div>
+      <div class="field"><label for="l-senha">Senha</label>
+        <input id="l-senha" class="input" type="password" autocomplete="current-password" required></div>
+      <p id="l-erro" class="erro" hidden></p>
+      <button class="btn primary block" id="l-btn" type="submit">Entrar</button>
+      <button class="btn ghost block" id="l-teste" type="button" hidden>Abrir em modo teste (dados só neste aparelho)</button>
+    </form>
+  </div>
+</section>
+
+<div id="app" class="shell" hidden>
+  <!-- Menu lateral (computador) -->
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <img src="icones/icone-192.png" alt="" class="sb-logo">
+      <div><strong>JJ Motos</strong><small>Estoque de peças</small></div>
+    </div>
+    <nav class="sb-nav" id="sb-nav"></nav>
+    <div class="sb-foot">
+      <div class="sb-user" id="sb-user"></div>
+      <button class="sb-item" data-acao="sair" type="button">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+        <span>Sair</span></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- Topo (celular) -->
+    <header class="mtop">
+      <img src="icones/icone-192.png" alt="" class="mtop-logo">
+      <div class="mtop-txt"><strong>JJ Motos</strong><small id="mtop-sub">Estoque de peças</small></div>
+      <button class="icon-btn" id="btn-atualizar" type="button" aria-label="Atualizar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+      </button>
+    </header>
+    <div id="aviso" class="aviso" hidden></div>
+    <main id="pagina" class="page"></main>
+  </div>
+
+  <!-- Barra de baixo (celular) -->
+  <nav class="bnav" id="bnav"></nav>
+</div>
+
+<!-- Janela -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <div class="modal-head"><h3 id="modal-titulo"></h3>
+      <button class="icon-btn" data-fechar type="button" aria-label="Fechar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div id="modal-corpo" class="modal-corpo"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
