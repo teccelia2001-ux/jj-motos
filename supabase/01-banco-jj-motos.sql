@@ -3,9 +3,11 @@
 -- Pode rodar de novo sem estragar nada: só cria o que ainda não existe
 -- e recria as funções.
 --
--- Quem entra no app (Authentication > Users) enxerga e lança tudo da oficina.
--- Depois de criar as contas, desligue "Allow new users to sign up"
--- (Authentication > Sign In / Providers) para ninguém de fora criar conta.
+-- Este projeto também guarda o app Gastos do Mês, que deixa qualquer pessoa
+-- criar conta. Por isso estar logado NÃO basta: só quem está na tabela
+-- jj_usuarios enxerga e lança dados da oficina. Para dar acesso, crie a conta
+-- em Authentication > Users (Auto Confirm) e rode de novo este arquivo, ou o
+-- insert do fim com o e-mail novo.
 
 
 -- Peças cadastradas. "estoque" e "custo" (custo médio) são mantidos pelo banco
@@ -253,7 +255,22 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- Acesso: só quem fez login. Todos da oficina veem tudo.
+-- Acesso: só os usuários da oficina (lista abaixo). Entre eles, todos veem tudo.
+create table if not exists public.jj_usuarios (
+  user_id   uuid primary key references auth.users(id) on delete cascade,
+  criado_em timestamptz not null default now()
+);
+alter table public.jj_usuarios enable row level security;
+revoke all on public.jj_usuarios from anon, authenticated;
+
+-- security definer para ler a lista sem dar acesso a ela
+create or replace function public.jj_membro() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.jj_usuarios where user_id = auth.uid())
+$$;
+revoke execute on function public.jj_membro() from public, anon;
+grant execute on function public.jj_membro() to authenticated;
+
 alter table public.pecas      enable row level security;
 alter table public.clientes   enable row level security;
 alter table public.vendas     enable row level security;
@@ -265,7 +282,7 @@ declare t text;
 begin
   foreach t in array array['pecas','clientes','vendas','movimentos','procuradas'] loop
     execute format('drop policy if exists "oficina" on public.%I', t);
-    execute format('create policy "oficina" on public.%I for all to authenticated using (true) with check (true)', t);
+    execute format('create policy "oficina" on public.%I for all to authenticated using (public.jj_membro()) with check (public.jj_membro())', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
 end $$;
@@ -277,3 +294,13 @@ revoke execute on function public.jj_registrar_procura(text,text,numeric,text,te
 grant execute on function public.jj_registrar_venda(uuid,text,text,text,jsonb,numeric,numeric,text,text,date) to authenticated;
 grant execute on function public.jj_cancelar_venda(uuid) to authenticated;
 grant execute on function public.jj_registrar_procura(text,text,numeric,text,text,text) to authenticated;
+
+-- Usuários da oficina. Contas que ainda não existem são ignoradas: crie em
+-- Authentication > Users e rode este trecho de novo.
+insert into public.jj_usuarios (user_id)
+  select id from auth.users
+   where lower(email) in ('jeferson@jjmotos.app', 'joaozinho@jjmotos.app')
+on conflict do nothing;
+
+-- Conferência: deve listar os usuários com acesso.
+select u.email from public.jj_usuarios j join auth.users u on u.id = j.user_id;

@@ -6,11 +6,12 @@
 "use strict";
 
 // ---------- Banco ----------
-// Endereço e chave publishable do projeto Supabase "OFICINA". A chave pode
-// ficar no site: quem protege os dados é a RLS (só quem fez login).
+// Endereço e chave publishable do projeto Supabase "OFICINA" (o mesmo banco do
+// Gastos do Mês). A chave pode ficar no site: quem protege os dados é a RLS,
+// que só libera quem está na tabela jj_usuarios.
 const SERVIDOR = {
-  url: "",
-  chave: "",
+  url: "https://nkkgrxykcqkbbnibeswr.supabase.co",
+  chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
@@ -1011,6 +1012,19 @@ PAGINAS.relatorios = el => {
 // ---------- Entrar / sair ----------
 function mostrar(logado) { $("login").hidden = logado; $("app").hidden = !logado; }
 async function entrarNoApp(banco, usuario) {
+  if (banco === Remoto) {
+    // estar logado não basta: a conta precisa estar na lista da oficina
+    let membro = false, msg = "";
+    try { membro = await rest("POST", "rpc/jj_membro", {}); }
+    catch (e) { msg = /jj_membro|schema cache/i.test(e.message) ? "O banco da oficina ainda não foi montado. Rode o arquivo SQL no Supabase." : e.message; }
+    if (membro !== true) {
+      if (!sessao) return;   // a sessão caiu: já voltou para a tela de entrada
+      sair();
+      $("l-erro").textContent = msg || "Este usuário não tem acesso à oficina. Peça para incluí-lo na lista jj_usuarios.";
+      $("l-erro").hidden = false;
+      return;
+    }
+  }
   B = banco; S.usuario = usuario; S.carregado = false;
   $("sb-user").textContent = usuario + (banco === Local ? " · modo teste" : "");
   mostrar(true); render();
@@ -1038,7 +1052,7 @@ $("l-form").onsubmit = async e => {
     if (!ok) throw new Error(/invalid/i.test(j.error_description || j.msg || j.message || "") ? "Usuário ou senha incorretos." : (j.error_description || j.msg || "Não foi possível entrar."));
     guardarSessao(j);
     $("l-senha").value = "";
-    entrarNoApp(Remoto, sessao.email.split("@")[0]);
+    await entrarNoApp(Remoto, sessao.email.split("@")[0]);
   } catch (x) {
     err.textContent = x.message === "Failed to fetch" ? "Sem conexão com o banco." : x.message; err.hidden = false;
   } finally { btn.disabled = false; btn.textContent = "Entrar"; }
