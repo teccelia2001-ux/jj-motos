@@ -15,6 +15,7 @@ create table if not exists public.pecas (
   codigo          text,
   nome            text not null check (char_length(nome) between 1 and 120),
   aplicacao       text,            -- moto/modelo em que serve
+  marca           text,            -- fabricante da peça
   categoria       text not null default 'Geral',
   unidade         text not null default 'un',
   localizacao     text,            -- prateleira, gaveta...
@@ -26,6 +27,7 @@ create table if not exists public.pecas (
   criado_em       timestamptz not null default now(),
   atualizado_em   timestamptz not null default now()
 );
+alter table public.pecas add column if not exists marca text;   -- para bancos criados antes da marca
 create index if not exists pecas_nome on public.pecas (lower(nome));
 
 create table if not exists public.clientes (

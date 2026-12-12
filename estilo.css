@@ -192,6 +192,8 @@ button.kpi:hover { border-color: #fecaca; box-shadow: var(--shadow); }
 textarea.input { padding: 10px 13px; min-height: 70px; resize: vertical; }
 .input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-ring); }
 .input.grande { min-height: 52px; font-size: 18px; font-weight: 700; }
+.maiusc { text-transform: uppercase; }
+.maiusc::placeholder { text-transform: none; }
 .hint { font-size: 12px; color: var(--text-soft); font-weight: 500; }
 
 /* Busca de peça/cliente com sugestões */
