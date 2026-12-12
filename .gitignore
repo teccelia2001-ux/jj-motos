@@ -1,2 +1,3 @@
 # cadastros com custos de fornecedor: rodar no Supabase, não publicar
 supabase/03-pecas-*.sql
+supabase/*-limpar-*.sql
