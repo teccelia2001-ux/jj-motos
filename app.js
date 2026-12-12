@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 9;
+const VERSAO_APP = 10;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -316,7 +316,8 @@ function abrirModal(titulo, html, aoAbrir) {
   if (aoAbrir) aoAbrir($("modal-corpo"));
 }
 function fecharModal() { $("modal").hidden = true; $("modal-corpo").innerHTML = ""; }
-$("modal").addEventListener("click", e => { if (e.target === $("modal") || e.target.closest("[data-fechar]")) fecharModal(); });
+// clicar fora da janela não fecha (só o X, Cancelar ou Esc)
+$("modal").addEventListener("click", e => { if (e.target.closest("[data-fechar]")) fecharModal(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("modal").hidden) fecharModal(); });
 function confirmar(titulo, texto, botao, perigo) {
   return new Promise(res => {
