@@ -421,3 +421,23 @@ on conflict (user_id) do update set papel = 'admin';
 
 -- Conferência: deve listar o administrador.
 select u.email, j.papel from public.jj_usuarios j join auth.users u on u.id = j.user_id;
+
+-- Pedido de compra (também em 06-pedidos.sql, para quem já tinha o banco)
+create table if not exists public.pedidos (
+  id            uuid primary key default gen_random_uuid(),
+  status        text not null default 'aberto' check (status in ('aberto', 'recebido')),
+  fornecedor    text,
+  observacao    text,
+  itens         jsonb not null default '[]'::jsonb,
+  usuario       text default (auth.jwt() ->> 'email'),
+  criado_em     timestamptz not null default now(),
+  atualizado_em timestamptz not null default now(),
+  recebido_em   timestamptz
+);
+create index if not exists pedidos_status on public.pedidos (status, atualizado_em desc);
+alter table public.pedidos enable row level security;
+drop policy if exists "oficina" on public.pedidos;
+create policy "oficina" on public.pedidos for all to authenticated
+  using (public.jj_membro()) with check (public.jj_membro());
+grant select, insert, update, delete on public.pedidos to authenticated;
+revoke all on public.pedidos from anon;

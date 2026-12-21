@@ -15,7 +15,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 11;
+const VERSAO_APP = 12;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -78,7 +78,7 @@ const P = {
 const ic = (n, s = 19) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
 
 // ---------- Estado ----------
-const S = { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], carregado: false, usuario: "", papel: "usuario", usuarios: null };
+const S = { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], pedidos: [], carregado: false, usuario: "", papel: "usuario", usuarios: null };
 const UI = {
   pagina: "painel",
   entrada: { peca_id: null, quantidade: "", custo_unit: "", preco_venda: "", marca: "", precoDe: null, fornecedor: "", data: hoje(), observacao: "" },
@@ -162,7 +162,10 @@ const Remoto = {
     const [pecas, clientes, vendas, movimentos, procuradas] = await Promise.all([
       todos("pecas", "nome.asc"), todos("clientes", "nome.asc"), todos("vendas", "criado_em.desc"),
       todos("movimentos", "criado_em.desc"), todos("procuradas", "criado_em.desc")]);
-    return { pecas, clientes, vendas, movimentos, procuradas };
+    let pedidos = [];
+    try { pedidos = await todos("pedidos", "atualizado_em.desc"); pedidoNoBanco = true; }
+    catch (e) { pedidoNoBanco = false; }   // falta rodar supabase/06-pedidos.sql: o pedido fica no aparelho
+    return { pecas, clientes, vendas, movimentos, procuradas, pedidos };
   },
   async inserir(t, o) { return semMarcaSeFaltar(t, o, async x => (await rest("POST", t, x, { Prefer: "return=representation" }))[0]); },
   async atualizar(t, id, patch) { return semMarcaSeFaltar(t, patch, async x => (await rest("PATCH", t + "?id=eq." + encodeURIComponent(id), x, { Prefer: "return=representation" }))[0]); },
@@ -173,6 +176,7 @@ const Remoto = {
 // ---------- Banco de teste (só neste aparelho; imita as regras do SQL) ----------
 const Local = (() => {
   let db = ler(CHAVE_TESTE) || { pecas: [], clientes: [], vendas: [], movimentos: [], procuradas: [], seq: 0 };
+  db.pedidos = db.pedidos || [];
   const salvar = () => { if (!gravar(CHAVE_TESTE, db)) throw new Error("Sem espaço para guardar o teste neste aparelho."); };
   const agora = () => new Date().toISOString();
   const padrao = {
@@ -180,6 +184,7 @@ const Local = (() => {
     clientes: () => ({ telefone: null, moto: null, placa: null, observacao: null }),
     vendas: () => ({ numero: ++db.seq, data: hoje(), total_pecas: 0, custo_pecas: 0, mao_de_obra: 0, desconto: 0, forma_pagamento: "Pix", observacao: null, cancelada: false, itens: [], usuario: S.usuario }),
     movimentos: () => ({ custo_unit: 0, preco_unit: 0, venda_id: null, cliente_nome: null, fornecedor: null, observacao: null, data: hoje(), usuario: S.usuario }),
+    pedidos: () => ({ status: "aberto", fornecedor: null, observacao: null, itens: [], recebido_em: null, atualizado_em: agora(), usuario: S.usuario }),
     procuradas: () => ({ aplicacao: null, quantidade: 1, vezes: 1, cliente: null, telefone: null, observacao: null, status: "pendente", peca_id: null, data: hoje(), ultima_procura: hoje(), usuario: S.usuario }),
   };
   function aplicaMov(m) {
@@ -281,7 +286,8 @@ async function recarregar(silencioso) {
     const d = await B.carregar();
     const n = o => { for (const k of ["estoque", "estoque_minimo", "custo", "preco_venda", "quantidade", "custo_unit", "preco_unit", "saldo_antes", "saldo_depois", "total_pecas", "custo_pecas", "mao_de_obra", "desconto"]) if (k in o && o[k] != null) o[k] = Number(o[k]); return o; };
     S.pecas = d.pecas.map(n); S.clientes = d.clientes; S.vendas = d.vendas.map(n);
-    S.movimentos = d.movimentos.map(n); S.procuradas = d.procuradas.map(n);
+    S.movimentos = d.movimentos.map(n); S.procuradas = d.procuradas.map(n); S.pedidos = d.pedidos || [];
+    pedidoDoBanco();
     S.carregado = true;
     aviso("");
   } catch (e) {
@@ -674,9 +680,39 @@ PAGINAS.entrada = el => {
 
 // --- Pedido de compra (rascunho guardado neste aparelho) ---
 const CHAVE_PEDIDO = "jjmotos.pedido.v1";
-const pedidoVazio = () => ({ fornecedor: "", observacao: "", itens: [] });
-let PED = ler(CHAVE_PEDIDO) || pedidoVazio();
-const salvarPedido = () => gravar(CHAVE_PEDIDO, PED.itens.length || PED.fornecedor || PED.observacao ? PED : null);
+// O pedido aberto fica na tabela pedidos (aparece no celular e no computador).
+// Sem a tabela (SQL ainda não rodado), fica guardado só no aparelho, como antes.
+const pedidoVazio = () => ({ id: null, fornecedor: "", observacao: "", itens: [] });
+let PED = pedidoVazio();
+let pedidoNoBanco = true, timerPedido = null, pedidoPendente = 0, filaPedido = Promise.resolve();
+const pedidoTemAlgo = () => PED.itens.length || PED.fornecedor.trim() || PED.observacao.trim();
+function pedidoDoBanco() {
+  if (!pedidoNoBanco) { PED = Object.assign(pedidoVazio(), ler(CHAVE_PEDIDO) || {}, { id: null }); return; }
+  if (timerPedido || pedidoPendente) return;      // ainda tem alteração indo para o banco
+  const a = S.pedidos.filter(p => p.status === "aberto").sort((x, y) => String(y.atualizado_em).localeCompare(String(x.atualizado_em)))[0];
+  const local = ler(CHAVE_PEDIDO);
+  if (!a && local && (local.itens || []).length) {   // pedido montado antes só neste aparelho: sobe para o banco
+    PED = Object.assign(pedidoVazio(), local, { id: null }); gravar(CHAVE_PEDIDO, null); salvarPedido(true); return;
+  }
+  PED = a ? { id: a.id, fornecedor: a.fornecedor || "", observacao: a.observacao || "", itens: Array.isArray(a.itens) ? a.itens : [] } : pedidoVazio();
+}
+function salvarPedido(jaJa) {
+  if (!pedidoNoBanco) { gravar(CHAVE_PEDIDO, pedidoTemAlgo() ? PED : null); return Promise.resolve(); }
+  clearTimeout(timerPedido);
+  return new Promise(ok => { timerPedido = setTimeout(() => { timerPedido = null; enviarPedido().then(ok); }, jaJa ? 0 : 700); });
+}
+function enviarPedido() {
+  pedidoPendente++;
+  filaPedido = filaPedido.then(async () => {
+    const agora = new Date().toISOString();
+    const dados = { fornecedor: PED.fornecedor.trim() || null, observacao: PED.observacao.trim() || null, itens: PED.itens, atualizado_em: agora };
+    if (!pedidoTemAlgo()) { if (PED.id) { await B.excluir("pedidos", PED.id); PED.id = null; } }
+    else if (PED.id) await B.atualizar("pedidos", PED.id, dados);
+    else PED.id = (await B.inserir("pedidos", Object.assign({ status: "aberto" }, dados))).id;
+  }).catch(e => toast("O pedido não foi guardado no banco: " + (e.message || e), true, 6000))
+    .finally(() => { pedidoPendente--; });
+  return filaPedido;
+}
 const detalheItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? [p.marca, p.codigo, p.aplicacao].filter(Boolean).join(" · ") : (i.detalhe || ""); };
 const nomeItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? p.nome : i.nome; };
 const totalPedido = () => r2(PED.itens.reduce((s, i) => s + num(i.quantidade) * num(i.custo), 0));
@@ -712,6 +748,7 @@ PAGINAS.pedido = el => {
       </div></div>
     </div>
     <div class="card carrinho"><div class="card-head"><h2>Itens do pedido</h2><small>${n} item(ns)</small></div>
+      ${pedidoNoBanco ? "" : `<div class="erro" style="margin:10px 14px">Este pedido está guardado só neste aparelho: falta rodar no Supabase o arquivo supabase/06-pedidos.sql.</div>`}
       <div class="lista">${PED.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(detalheItem(i) || "—")}${i.peca_id && pecaPorId(i.peca_id) ? ` · estoque ${qt(pecaPorId(i.peca_id).estoque)}` : " · não cadastrada"}</small>
           <div class="row2" style="margin-top:6px"><input class="input" data-q="${k}" inputmode="decimal" value="${esc(i.quantidade)}" aria-label="Quantidade" placeholder="Qtd"><input class="input" data-c="${k}" inputmode="decimal" value="${esc(i.custo)}" aria-label="Custo unitário" placeholder="Custo un. R$"></div></div>
         <div class="li-side"><b data-sub="${k}">${brl(num(i.quantidade) * num(i.custo))}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Adicione as peças ao lado.</div>'}</div>
@@ -748,7 +785,7 @@ PAGINAS.pedido = el => {
   if (!n) return;
   el.querySelector("#pd-limpar").onclick = async () => {
     if (!(await confirmar("Limpar pedido", `Tirar os ${n} item(ns) do pedido? O estoque não muda.`, "Limpar pedido", true))) return;
-    PED = pedidoVazio(); salvarPedido(); render();
+    PED.itens = []; PED.fornecedor = ""; PED.observacao = ""; await salvarPedido(true); PED = pedidoVazio(); render();
   };
   el.querySelector("#pd-zap").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(textoPedido()), "_blank");
   el.querySelector("#pd-pdf").onclick = async () => {
@@ -769,6 +806,7 @@ PAGINAS.pedido = el => {
     const txt = `Dar entrada de <b>${ok.length} peça(s)</b>${PED.fornecedor ? ` do fornecedor <b>${esc(PED.fornecedor)}</b>` : ""}, com a quantidade e o custo do pedido?`
       + (fora.length ? `<br><br>Ficam no pedido, sem entrada (não cadastradas ou sem quantidade): ${fora.map(i => esc(nomeItem(i))).join(", ")}.` : "");
     if (!(await confirmar("Pedido chegou", txt, "Dar entrada"))) return;
+    if (pedidoNoBanco) await salvarPedido(true);   // termina de guardar o que acabou de ser digitado
     const fornecedor = PED.fornecedor.trim() || null;
     const gravou = await gravarE(async () => {
       for (const i of ok) { const p = pecaPorId(i.peca_id);
@@ -780,8 +818,15 @@ PAGINAS.pedido = el => {
       const x = S.procuradas.find(y => y.status === "pendente" && (y.peca_id === i.peca_id || norm(y.descricao) === norm(nomeItem(i))));
       if (x) await gravarE(() => B.atualizar("procuradas", x.id, { status: "comprada", peca_id: i.peca_id }));
     }
-    PED.itens = fora; if (!fora.length) PED = pedidoVazio();
-    salvarPedido(); render();
+    PED.itens = fora;
+    if (fora.length) await salvarPedido(true);
+    else {   // tudo recebido: o pedido fica no banco como histórico (status recebido)
+      if (pedidoNoBanco && PED.id) { const id = PED.id, t = new Date().toISOString(); await gravarE(() => B.atualizar("pedidos", id, { status: "recebido", recebido_em: t, atualizado_em: t })); }
+      else gravar(CHAVE_PEDIDO, null);
+      PED = pedidoVazio();
+    }
+    render();
+
   };
 };
 
