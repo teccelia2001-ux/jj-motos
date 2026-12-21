@@ -11,10 +11,11 @@
 // tabela jj_usuarios (estar logado não basta).
 const SERVIDOR = {
   url: "https://nkkgrxykcqkbbnibeswr.supabase.co",
+  pedido: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 3h2l2.6 12.4a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 7H6"/>',
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 10;
+const VERSAO_APP = 11;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -333,6 +334,7 @@ const NAV = [
   { label: "Operação", items: [
     { id: "painel", nome: "Painel", ic: "painel" },
     { id: "entrada", nome: "Entrada de peças", curto: "Entrada", ic: "entrada" },
+    { id: "pedido", nome: "Pedido de compra", curto: "Pedido", ic: "pedido", badge: () => PED.itens.length, cor: "amber" },
     { id: "saida", nome: "Saída / venda", curto: "Saída", ic: "saida" },
     { id: "procuradas", nome: "Peças procuradas", curto: "Procuradas", ic: "procura", badge: () => S.procuradas.filter(p => p.status === "pendente").length, cor: "amber" },
   ] },
@@ -351,7 +353,7 @@ function desenharNav() {
   $("sb-nav").innerHTML = NAV.map(g => `<div class="sb-section"><div class="sb-section-label">${g.label}</div>${g.items.filter(vis).map(it =>
     `<a class="sb-item${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic)}<span>${it.nome}</span>${b(it)}</a>`).join("")}</div>`).join("");
   const baixo = ["painel", "entrada", "saida", "procuradas"].map(id => TODOS.find(x => x.id === id));
-  const mais = ["pecas", "precos", "clientes", "relatorios", "usuarios"].filter(id => vis(TODOS.find(x => x.id === id)));
+  const mais = ["pedido", "pecas", "precos", "clientes", "relatorios", "usuarios"].filter(id => vis(TODOS.find(x => x.id === id)));
   const noMais = mais.includes(UI.pagina);
   const nMais = S.pecas.filter(precisaRepor).length;
   $("bnav").innerHTML = baixo.map(it => `<a class="bn${UI.pagina === it.id ? " active" : ""}" href="#/${it.id}">${ic(it.ic, 22)}${b(it)}<span>${it.curto || it.nome}</span></a>`).join("")
@@ -668,6 +670,119 @@ PAGINAS.entrada = el => {
     if (!(await confirmar("Desfazer entrada", `Tirar <b>${qt(m.quantidade)} × ${esc(m.peca_nome)}</b> do estoque (lançada em ${fmtData(m.data)})?`, "Desfazer entrada", true))) return;
     if (await gravarE(() => B.excluir("movimentos", m.id), "Entrada desfeita.")) render();
   });
+};
+
+// --- Pedido de compra (rascunho guardado neste aparelho) ---
+const CHAVE_PEDIDO = "jjmotos.pedido.v1";
+const pedidoVazio = () => ({ fornecedor: "", observacao: "", itens: [] });
+let PED = ler(CHAVE_PEDIDO) || pedidoVazio();
+const salvarPedido = () => gravar(CHAVE_PEDIDO, PED.itens.length || PED.fornecedor || PED.observacao ? PED : null);
+const detalheItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? [p.marca, p.codigo, p.aplicacao].filter(Boolean).join(" · ") : (i.detalhe || ""); };
+const nomeItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? p.nome : i.nome; };
+const totalPedido = () => r2(PED.itens.reduce((s, i) => s + num(i.quantidade) * num(i.custo), 0));
+function addPedido(item) {
+  const ja = PED.itens.find(x => (item.peca_id ? x.peca_id === item.peca_id : !x.peca_id && norm(x.nome) === norm(item.nome)));
+  if (ja) { ja.quantidade = vNum(num(ja.quantidade) + num(item.quantidade)) || "1"; return false; }
+  PED.itens.push(item); return true;
+}
+function textoPedido() {
+  const l = PED.itens.map(i => { const d = detalheItem(i); return `${qt(num(i.quantidade))} × ${nomeItem(i)}${d ? " (" + d + ")" : ""}`; });
+  return `*Pedido de compra - JJ Motos*${PED.fornecedor ? "\nFornecedor: " + PED.fornecedor : ""}\nData: ${fmtData(hoje())}\n\n${l.join("\n")}${PED.observacao ? "\n\nObs.: " + PED.observacao : ""}`;
+}
+PAGINAS.pedido = el => {
+  const repor = S.pecas.filter(precisaRepor), proc = S.procuradas.filter(x => x.status === "pendente");
+  const forn = [...new Set(S.movimentos.filter(m => m.fornecedor).map(m => m.fornecedor))];
+  const n = PED.itens.length;
+  el.innerHTML = cab("Pedido de compra", "Monte a lista do que comprar, mande para o fornecedor e, quando chegar, dê entrada de tudo de uma vez.",
+    `<button class="btn" id="pd-pdf" type="button" ${n ? "" : "disabled"}>${ic("pdf", 17)} Baixar PDF</button><button class="btn" id="pd-zap" type="button" ${n ? "" : "disabled"}>${ic("zap", 17)} WhatsApp</button>`) + `
+  <div class="form-cols">
+    <div class="stack">
+      <div class="card card-pad"><div class="form">
+        <div class="field"><label>Fornecedor</label><input class="input maiusc" id="pd-forn" list="dl-forn" autocapitalize="characters" placeholder="ex.: JC DISTRIBUIDORA" value="${esc(PED.fornecedor)}"></div>
+        <datalist id="dl-forn">${forn.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
+        <div class="field"><label>Observação</label><input class="input" id="pd-obs" placeholder="prazo, forma de pagamento…" value="${esc(PED.observacao)}"></div>
+      </div></div>
+      <div class="card card-pad"><div class="form">
+        <div class="field"><label for="pd-peca">Adicionar peça</label><input class="input maiusc" id="pd-peca" autocomplete="off" autocapitalize="characters" placeholder="Digite nome, marca, código ou moto"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="btn" style="flex:1 1 150px" id="pd-repor" type="button" ${repor.length ? "" : "disabled"}>${ic("caixa", 17)} Peças para repor (${repor.length})</button>
+          <button class="btn" style="flex:1 1 150px" id="pd-proc" type="button" ${proc.length ? "" : "disabled"}>${ic("procura", 17)} Procuradas (${proc.length})</button>
+        </div>
+        <span class="hint">Peças para repor entram com a quantidade sugerida (o dobro do mínimo menos o estoque). Peça que não está cadastrada também pode entrar no pedido.</span>
+      </div></div>
+    </div>
+    <div class="card carrinho"><div class="card-head"><h2>Itens do pedido</h2><small>${n} item(ns)</small></div>
+      <div class="lista">${PED.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(detalheItem(i) || "—")}${i.peca_id && pecaPorId(i.peca_id) ? ` · estoque ${qt(pecaPorId(i.peca_id).estoque)}` : " · não cadastrada"}</small>
+          <div class="row2" style="margin-top:6px"><input class="input" data-q="${k}" inputmode="decimal" value="${esc(i.quantidade)}" aria-label="Quantidade" placeholder="Qtd"><input class="input" data-c="${k}" inputmode="decimal" value="${esc(i.custo)}" aria-label="Custo unitário" placeholder="Custo un. R$"></div></div>
+        <div class="li-side"><b data-sub="${k}">${brl(num(i.quantidade) * num(i.custo))}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Adicione as peças ao lado.</div>'}</div>
+      ${n ? `<div class="card-pad" style="border-top:1px solid var(--border)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b>Total estimado</b><b id="pd-total" style="font-size:18px">${brl(totalPedido())}</b></div>
+        <button class="btn primary block" id="pd-chegou" type="button">${ic("entrada", 18)} Pedido chegou: dar entrada</button>
+        <button class="btn ghost block" id="pd-limpar" type="button" style="margin-top:8px">${ic("lixo", 17)} Limpar pedido</button></div>` : ""}
+    </div>
+  </div>`;
+  el.querySelector("#pd-forn").addEventListener("input", e => { PED.fornecedor = e.target.value.toUpperCase(); salvarPedido(); });
+  el.querySelector("#pd-obs").addEventListener("input", e => { PED.observacao = e.target.value; salvarPedido(); });
+  ligarBusca(el.querySelector("#pd-peca"), t => {
+    const r = buscarPecas(t).map(sugPeca);
+    if (t.trim()) r.push({ cls: "novo", novo: t.trim().toUpperCase(), html: `<span>+ Pôr “${esc(t.trim().toUpperCase())}” no pedido (peça não cadastrada)</span>` });
+    return r;
+  }, o => {
+    const p = o.valor;
+    addPedido(o.novo ? { peca_id: null, nome: o.novo, detalhe: "", quantidade: "1", custo: "" } : { peca_id: p.id, nome: p.nome, quantidade: precisaRepor(p) ? String(sugestao(p)) : "1", custo: vNum(p.custo) });
+    salvarPedido(); render(); const i = $("pd-peca"); i && i.focus();
+  });
+  el.querySelector("#pd-repor").onclick = () => {
+    let novos = 0; for (const p of repor) if (!PED.itens.some(x => x.peca_id === p.id)) { PED.itens.push({ peca_id: p.id, nome: p.nome, quantidade: String(sugestao(p)), custo: vNum(p.custo) }); novos++; }
+    salvarPedido(); render(); toast(novos ? `${novos} peça(s) para repor no pedido.` : "Essas peças já estão no pedido.");
+  };
+  el.querySelector("#pd-proc").onclick = () => {
+    let novos = 0;
+    for (const x of proc) { const p = x.peca_id && pecaPorId(x.peca_id);
+      if (addPedido(p ? { peca_id: p.id, nome: p.nome, quantidade: vNum(x.quantidade) || "1", custo: vNum(p.custo) } : { peca_id: null, nome: String(x.descricao).toUpperCase(), detalhe: x.aplicacao || "", quantidade: vNum(x.quantidade) || "1", custo: "" })) novos++; }
+    salvarPedido(); render(); toast(novos ? `${novos} peça(s) procurada(s) no pedido.` : "As procuradas já estão no pedido (quantidade somada).");
+  };
+  const atualizaTotal = k => { const i = PED.itens[k]; el.querySelector(`[data-sub="${k}"]`).textContent = brl(num(i.quantidade) * num(i.custo)); el.querySelector("#pd-total").textContent = brl(totalPedido()); salvarPedido(); };
+  el.querySelectorAll("[data-q]").forEach(inp => inp.addEventListener("input", () => { PED.itens[+inp.dataset.q].quantidade = inp.value; atualizaTotal(+inp.dataset.q); }));
+  el.querySelectorAll("[data-c]").forEach(inp => inp.addEventListener("input", () => { PED.itens[+inp.dataset.c].custo = inp.value; atualizaTotal(+inp.dataset.c); }));
+  el.querySelectorAll("[data-tira]").forEach(b => b.onclick = () => { PED.itens.splice(+b.dataset.tira, 1); salvarPedido(); render(); });
+  if (!n) return;
+  el.querySelector("#pd-limpar").onclick = async () => {
+    if (!(await confirmar("Limpar pedido", `Tirar os ${n} item(ns) do pedido? O estoque não muda.`, "Limpar pedido", true))) return;
+    PED = pedidoVazio(); salvarPedido(); render();
+  };
+  el.querySelector("#pd-zap").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(textoPedido()), "_blank");
+  el.querySelector("#pd-pdf").onclick = async () => {
+    const b = el.querySelector("#pd-pdf"); b.disabled = true;
+    try {
+      await baixarPDF({ titulo: "Pedido de compra", sub: (PED.fornecedor ? "Fornecedor: " + PED.fornecedor : "Fornecedor não informado") + (PED.observacao ? " · " + PED.observacao : ""),
+        resumo: [["Fornecedor", PED.fornecedor || "—"], ["Itens", String(n)], ["Total estimado", brl(totalPedido())]],
+        tabelas: [{ cols: [["Peça"], ["Marca · código · moto"], ["Qtd", "q"], ["Custo un.", "r"], ["Subtotal", "r"]],
+          linhas: PED.itens.map(i => [nomeItem(i), detalheItem(i), num(i.quantidade), num(i.custo) || null, r2(num(i.quantidade) * num(i.custo)) || null]),
+          rodape: ["Total", "", PED.itens.reduce((s, i) => s + num(i.quantidade), 0), "", totalPedido()] }] });
+    } catch (e) { toast("Não consegui gerar o PDF: " + (e.message || e), true); }
+    b.disabled = false;
+  };
+  el.querySelector("#pd-chegou").onclick = async () => {
+    const ok = PED.itens.filter(i => i.peca_id && pecaPorId(i.peca_id) && num(i.quantidade) > 0);
+    const fora = PED.itens.filter(i => !ok.includes(i));
+    if (!ok.length) return toast("Nenhum item cadastrado com quantidade para dar entrada. Cadastre a peça em Entrada de peças.", true, 6000);
+    const txt = `Dar entrada de <b>${ok.length} peça(s)</b>${PED.fornecedor ? ` do fornecedor <b>${esc(PED.fornecedor)}</b>` : ""}, com a quantidade e o custo do pedido?`
+      + (fora.length ? `<br><br>Ficam no pedido, sem entrada (não cadastradas ou sem quantidade): ${fora.map(i => esc(nomeItem(i))).join(", ")}.` : "");
+    if (!(await confirmar("Pedido chegou", txt, "Dar entrada"))) return;
+    const fornecedor = PED.fornecedor.trim() || null;
+    const gravou = await gravarE(async () => {
+      for (const i of ok) { const p = pecaPorId(i.peca_id);
+        await B.inserir("movimentos", { peca_id: p.id, peca_nome: p.nome, tipo: "entrada", quantidade: num(i.quantidade), custo_unit: num(i.custo) || p.custo || 0,
+          fornecedor, observacao: "Pedido de compra", data: hoje() }); }
+    }, `Entrada de ${ok.length} peça(s) feita.`);
+    if (!gravou) return;
+    for (const i of ok) {   // procurada que chegou vira comprada
+      const x = S.procuradas.find(y => y.status === "pendente" && (y.peca_id === i.peca_id || norm(y.descricao) === norm(nomeItem(i))));
+      if (x) await gravarE(() => B.atualizar("procuradas", x.id, { status: "comprada", peca_id: i.peca_id }));
+    }
+    PED.itens = fora; if (!fora.length) PED = pedidoVazio();
+    salvarPedido(); render();
+  };
 };
 
 // --- Saída / venda ---
