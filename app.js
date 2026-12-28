@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 21;
+const VERSAO_APP = 22;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -1609,6 +1609,18 @@ function baixarArquivo(blob, nome) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 // Cotação em Excel: a coluna amarela é a do preço; os totais são fórmulas
+// logo inteira no meio de uma faixa com as cores dela, para preencher o canto do cabeçalho sem sobra branca
+async function logoFaixa(larg, alt) {
+  const img = new Image(); img.src = "logo-jj-motos-960.webp"; await img.decode();
+  const W = img.naturalWidth, H = img.naturalHeight, w = Math.round(alt * W / H), lado = Math.ceil((larg - w) / 2), tira = Math.round(W * .07);
+  const c = document.createElement("canvas"); c.width = larg; c.height = alt;
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
+  // cada lado é a borda da própria logo, espelhada e esticada: a emenda não aparece
+  x.save(); x.translate(lado + 1, 0); x.scale(-1, 1); x.drawImage(img, 0, 0, tira, H, 0, 0, lado + 1, alt); x.restore();
+  x.save(); x.translate(larg, 0); x.scale(-1, 1); x.drawImage(img, W - tira, 0, tira, H, 0, 0, lado + 1, alt); x.restore();
+  x.drawImage(img, lado, 0, w, alt);
+  return c.toDataURL("image/jpeg", .9);
+}
 async function baixarExcelCotacao(itens, observacao) {
   await carregarScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
   const wb = new window.ExcelJS.Workbook(); wb.creator = "JJ Motos"; wb.calcProperties.fullCalcOnLoad = true;
@@ -1617,7 +1629,7 @@ async function baixarExcelCotacao(itens, observacao) {
     pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${TOPO}:${TOPO}`, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
   ws.columns = [{ width: 34 }, { width: 37 }, { width: 19 }, { width: 7 }, { width: 15 }, { width: 14 }];
   [27, 19, 28].forEach((h, k) => { ws.getRow(k + 1).height = h; });
-  try { ws.addImage(wb.addImage({ base64: await logoJpeg(), extension: "jpeg" }), { tl: { col: 0.05, row: 0.15 }, ext: { width: 132, height: 88 } }); } catch {}
+  try { ws.mergeCells("A1:A3"); ws.addImage(wb.addImage({ base64: await logoFaixa(980, 391), extension: "jpeg" }), { tl: { col: 0, row: 0 }, br: { col: 1, row: 3 }, editAs: "oneCell" }); } catch {}
   const cor = c => ({ type: "pattern", pattern: "solid", fgColor: { argb: c } }), fio = { style: "thin", color: { argb: "FFCBD5E1" } }, borda = { top: fio, left: fio, bottom: fio, right: fio };
   const texto = (cel, v, fonte) => { const c = ws.getCell(cel); c.value = v; c.font = Object.assign({ name: "Arial", size: 10 }, fonte); return c; };
   const amarelo = cor("FFFFF9C4"), meio = { vertical: "middle" };
