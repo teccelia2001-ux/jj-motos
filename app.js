@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 17;
+const VERSAO_APP = 18;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -881,7 +881,7 @@ function telaCotacao(el) {
   el.querySelector("#ct-pdf").onclick = async () => {
     const b = el.querySelector("#ct-pdf"), l = itensCotados(); b.disabled = true;
     try {
-      await baixarPDF({ titulo: "Cotação de preços", sub: "Favor preencher o preço de cada peça." + (COT.observacao ? " " + COT.observacao : ""),
+      await baixarPDF({ arquivo: "COTAÇÃO DE PREÇO", titulo: "Cotação de preços", sub: "Favor preencher o preço de cada peça." + (COT.observacao ? " " + COT.observacao : ""),
         resumo: [["Data", fmtData(hoje())], ["Itens", String(l.length)]],
         tabelas: [{ cols: [["Peça"], ["Modelo da moto"], ["Qtd", "q"], ["Preço un. (R$)"], ["Total (R$)"]], linhas: l.map(i => [nomeItem(i), motoItem(i), num(i.quantidade), "", ""]) }] });
     } catch (e) { toast("Não consegui gerar o PDF: " + (e.message || e), true); }
@@ -1582,7 +1582,8 @@ async function baixarPDF(r) {
     doc.text("JJ Motos - Jeferson e Joãozinho", M, H - 7);
     doc.text(`Página ${i} de ${n}`, W - M, H - 7, { align: "right" });
   }
-  doc.save(`jj-motos-${norm(r.titulo).replace(/[^a-z0-9]+/g, "-")}-${hoje()}.pdf`);
+  if (r.arquivo) doc.setProperties({ title: r.arquivo });
+  doc.save(r.arquivo ? r.arquivo + ".pdf" : `jj-motos-${norm(r.titulo).replace(/[^a-z0-9]+/g, "-")}-${hoje()}.pdf`);
 }
 function baixarArquivo(blob, nome) {
   const a = document.createElement("a");
@@ -1625,7 +1626,7 @@ async function baixarExcelCotacao(itens, observacao) {
   for (let c = 1; c <= 5; c++) { ws.getCell(fim, c).border = borda; ws.getCell(fim, c).fill = cor("FFF1F5F9"); }
   texto(`A${fim}`, "Total da cotação", { bold: true }).alignment = { horizontal: "right" };
   const tot = texto(`E${fim}`, { formula: `SUM(E${TOPO + 1}:E${ult})`, result: 0 }, { bold: true }); tot.numFmt = "#,##0.00";
-  baixarArquivo(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `jj-motos-cotacao-de-precos-${hoje()}.xlsx`);
+  baixarArquivo(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "COTAÇÃO DE PREÇO.xlsx");
 }
 // Lê a cotação preenchida. Acha as colunas pelo título, então pode ter linha a mais, ordem trocada ou coluna movida.
 async function lerExcelCotacao(arquivo) {
