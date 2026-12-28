@@ -404,3 +404,9 @@ html[data-tema="escuro"] .input::placeholder { color: #5f6b7e; }
 }
 .so-cel { display: none; }
 @media (max-width: 899px) { .so-cel { display: flex; } }
+
+/* Cotação: lista de peças para marcar, com a quantidade ao lado */
+.ct-lista { max-height: 60vh; overflow-y: auto; border-top: 1px solid var(--border); }
+.ct-li { cursor: pointer; }
+.ct-li input[type=checkbox] { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--brand); }
+.input.ct-q { width: 76px; flex-shrink: 0; text-align: center; }

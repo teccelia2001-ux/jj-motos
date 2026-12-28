@@ -11,11 +11,10 @@
 // tabela jj_usuarios (estar logado não basta).
 const SERVIDOR = {
   url: "https://nkkgrxykcqkbbnibeswr.supabase.co",
-  pedido: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 3h2l2.6 12.4a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 7H6"/>',
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 12;
+const VERSAO_APP = 13;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -73,6 +72,7 @@ const P = {
   preco: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
   atualizar: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   pdf: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M12 12v6"/><path d="m9 15 3 3 3-3"/>',
+  pedido: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 3h2l2.6 12.4a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 7H6"/>',
   chave: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2"/><path d="m17 6 3 3"/><path d="m14 9 2 2"/>',
 };
 const ic = (n, s = 19) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
@@ -86,6 +86,7 @@ const UI = {
   procura: { descricao: "", aplicacao: "", quantidade: "1", cliente: "", telefone: "", observacao: "" },
   procFiltro: "pendente",
   pecasFiltro: "todas", pecasBusca: "",
+  pedidoAba: "pedido", cotBusca: "", cotRolagem: 0,
   clientesBusca: "",
   mesPainel: hoje().slice(0, 7),
   precos: { busca: "", novos: {}, acrescimo: "" },
@@ -287,7 +288,7 @@ async function recarregar(silencioso) {
     const n = o => { for (const k of ["estoque", "estoque_minimo", "custo", "preco_venda", "quantidade", "custo_unit", "preco_unit", "saldo_antes", "saldo_depois", "total_pecas", "custo_pecas", "mao_de_obra", "desconto"]) if (k in o && o[k] != null) o[k] = Number(o[k]); return o; };
     S.pecas = d.pecas.map(n); S.clientes = d.clientes; S.vendas = d.vendas.map(n);
     S.movimentos = d.movimentos.map(n); S.procuradas = d.procuradas.map(n); S.pedidos = d.pedidos || [];
-    pedidoDoBanco();
+    pedidoDoBanco(); cotacaoDoBanco();
     S.carregado = true;
     aviso("");
   } catch (e) {
@@ -678,7 +679,7 @@ PAGINAS.entrada = el => {
   });
 };
 
-// --- Pedido de compra (rascunho guardado neste aparelho) ---
+// --- Pedido de compra ---
 const CHAVE_PEDIDO = "jjmotos.pedido.v1";
 // O pedido aberto fica na tabela pedidos (aparece no celular e no computador).
 // Sem a tabela (SQL ainda não rodado), fica guardado só no aparelho, como antes.
@@ -715,6 +716,7 @@ function enviarPedido() {
 }
 const detalheItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? [p.marca, p.codigo, p.aplicacao].filter(Boolean).join(" · ") : (i.detalhe || ""); };
 const nomeItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? p.nome : i.nome; };
+const semPreco = () => { const n = PED.itens.filter(i => !(num(i.custo) > 0)).length; return n ? `${n} peça(s) sem preço` : ""; };
 const totalPedido = () => r2(PED.itens.reduce((s, i) => s + num(i.quantidade) * num(i.custo), 0));
 function addPedido(item) {
   const ja = PED.itens.find(x => (item.peca_id ? x.peca_id === item.peca_id : !x.peca_id && norm(x.nome) === norm(item.nome)));
@@ -725,12 +727,164 @@ function textoPedido() {
   const l = PED.itens.map(i => { const d = detalheItem(i); return `${qt(num(i.quantidade))} × ${nomeItem(i)}${d ? " (" + d + ")" : ""}`; });
   return `*Pedido de compra - JJ Motos*${PED.fornecedor ? "\nFornecedor: " + PED.fornecedor : ""}\nData: ${fmtData(hoje())}\n\n${l.join("\n")}${PED.observacao ? "\n\nObs.: " + PED.observacao : ""}`;
 }
+// --- Cotação de preços: peças e quantidades, sem preço; depois vira pedido ---
+// Fica na tabela pedidos com status "cotacao". Se o banco ainda não aceita esse status
+// (falta supabase/07-cotacao.sql), fica guardada só no aparelho e sobe quando o SQL for rodado.
+const CHAVE_COT = "jjmotos.cotacao.v1";
+const cotVazia = () => ({ id: null, observacao: "", itens: [] });
+let COT = cotVazia();
+let cotNoBanco = true, timerCot = null, cotPendente = 0, filaCot = Promise.resolve();
+const cotTemAlgo = () => COT.itens.length || COT.observacao.trim();
+const mesmoItem = (a, b) => (a.peca_id ? b.peca_id === a.peca_id : !b.peca_id && norm(b.nome) === norm(a.nome));
+function cotacaoDoBanco() {
+  if (timerCot || cotPendente) return;             // ainda tem alteração indo para o banco
+  const a = S.pedidos.filter(p => p.status === "cotacao").sort((x, y) => String(y.atualizado_em).localeCompare(String(x.atualizado_em)))[0];
+  const local = ler(CHAVE_COT);
+  COT = a ? { id: a.id, observacao: a.observacao || "", itens: Array.isArray(a.itens) ? a.itens : [] } : cotVazia();
+  if (!local) return;
+  for (const i of local.itens || []) if (!COT.itens.some(x => mesmoItem(i, x))) COT.itens.push(i);   // o que ficou só neste aparelho
+  if (!COT.observacao) COT.observacao = local.observacao || "";
+  if (pedidoNoBanco) salvarCotacao(true, true);
+}
+function salvarCotacao(jaJa, tentar) {
+  if (!pedidoNoBanco || (!cotNoBanco && !tentar)) { gravar(CHAVE_COT, cotTemAlgo() ? COT : null); return; }
+  clearTimeout(timerCot);
+  timerCot = setTimeout(() => { timerCot = null; enviarCotacao(); }, jaJa ? 0 : 700);
+}
+function enviarCotacao() {
+  cotPendente++;
+  const antes = cotNoBanco;
+  filaCot = filaCot.then(async () => {
+    const dados = { observacao: COT.observacao.trim() || null, itens: COT.itens, atualizado_em: new Date().toISOString() };
+    if (!cotTemAlgo()) { if (COT.id) { await B.excluir("pedidos", COT.id); COT.id = null; } }
+    else if (COT.id) await B.atualizar("pedidos", COT.id, dados);
+    else COT.id = (await B.inserir("pedidos", Object.assign({ status: "cotacao" }, dados))).id;
+    gravar(CHAVE_COT, null); cotNoBanco = true;
+  }).catch(e => {
+    if (/pedidos_status_check|check constraint/i.test(e.message || "")) { cotNoBanco = false; gravar(CHAVE_COT, cotTemAlgo() ? COT : null); }
+    else toast("A cotação não foi guardada no banco: " + (e.message || e), true, 6000);
+  }).finally(() => {
+    cotPendente--;
+    if (antes !== cotNoBanco && UI.pagina === "pedido" && UI.pedidoAba === "cotacao" && !digitando() && $("modal").hidden) render();
+  });
+}
+const itensCotados = () => COT.itens.filter(i => num(i.quantidade) > 0);
+function textoCotacao() {
+  const l = itensCotados().map(i => { const d = detalheItem(i); return `${qt(num(i.quantidade))} × ${nomeItem(i)}${d ? " (" + d + ")" : ""}`; });
+  return `*Cotação de preços - JJ Motos*\nData: ${fmtData(hoje())}\n\nFavor informar o preço de:\n${l.join("\n")}${COT.observacao ? "\n\nObs.: " + COT.observacao : ""}`;
+}
+const abasPedido = () => `<div class="chips" style="margin-bottom:12px">${[["cotacao", "Cotação", COT.itens.length], ["pedido", "Pedido", PED.itens.length]].map(([k, nn, q]) => `<button class="chip" data-aba="${k}" aria-pressed="${UI.pedidoAba === k}" type="button">${nn}${q ? ` (${q})` : ""}</button>`).join("")}</div>`;
+const ligarAbasPedido = el => el.querySelectorAll("[data-aba]").forEach(b => b.onclick = () => { UI.pedidoAba = b.dataset.aba; render(); });
+function telaCotacao(el) {
+  const repor = S.pecas.filter(precisaRepor);
+  el.innerHTML = cab("Cotação de preços", "Escolha as peças e as quantidades e mande para o fornecedor, sem preço. Com os preços na mão, transforme em pedido.",
+    `<button class="btn" id="ct-pdf" type="button">${ic("pdf", 17)} Baixar PDF</button><button class="btn" id="ct-zap" type="button">${ic("zap", 17)} WhatsApp</button>`) + abasPedido() + `
+  <div class="form-cols">
+    <div class="card"><div class="card-pad"><div class="form">
+        <div class="field"><label for="ct-busca">Escolha as peças</label><input class="input maiusc" id="ct-busca" autocomplete="off" autocapitalize="characters" placeholder="Digite nome, marca, código ou moto" value="${esc(UI.cotBusca)}"></div>
+        <button class="btn" id="ct-repor" type="button" ${repor.length ? "" : "disabled"}>${ic("caixa", 17)} Marcar peças para repor (${repor.length})</button>
+      </div></div>
+      <div class="lista ct-lista" id="ct-pecas"></div></div>
+    <div class="card carrinho"><div class="card-head"><h2>Itens da cotação</h2><small id="ct-n"></small></div>
+      ${cotNoBanco && pedidoNoBanco ? "" : `<div class="erro" style="margin:10px 14px">Esta cotação está guardada só neste aparelho: falta rodar no Supabase o arquivo supabase/${pedidoNoBanco ? "07-cotacao" : "06-pedidos"}.sql.</div>`}
+      <div class="lista" id="ct-itens"></div>
+      <div class="card-pad" style="border-top:1px solid var(--border)"><div class="field" style="margin-bottom:12px"><label for="ct-obs">Observação</label><input class="input" id="ct-obs" placeholder="prazo de entrega, forma de pagamento…" value="${esc(COT.observacao)}"></div>
+        <button class="btn primary block" id="ct-pedido" type="button">${ic("pedido", 18)} Montar pedido com esta cotação</button>
+        <button class="btn ghost block" id="ct-limpar" type="button" style="margin-top:8px">${ic("lixo", 17)} Limpar cotação</button></div>
+    </div>
+  </div>`;
+  ligarAbasPedido(el);
+  const lista = el.querySelector("#ct-pecas"), caixa = el.querySelector("#ct-itens");
+  const daPeca = id => COT.itens.find(i => i.peca_id === id);
+  const contagem = () => {
+    const n = itensCotados().length;
+    el.querySelector("#ct-n").textContent = `${n} item(ns)`;
+    el.querySelector('[data-aba="cotacao"]').textContent = "Cotação" + (COT.itens.length ? ` (${COT.itens.length})` : "");
+    for (const id of ["ct-pdf", "ct-zap", "ct-pedido"]) el.querySelector("#" + id).disabled = !n;
+    el.querySelector("#ct-limpar").disabled = !cotTemAlgo();
+  };
+  const desenharItens = () => {
+    caixa.innerHTML = COT.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(detalheItem(i) || (i.peca_id ? "—" : "não cadastrada"))}</small></div>
+      <input class="input ct-q" data-iq="${k}" inputmode="decimal" value="${esc(i.quantidade)}" placeholder="Qtd" aria-label="Quantidade de ${esc(nomeItem(i))}"><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar ${esc(nomeItem(i))}">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Marque as peças na lista.</div>';
+    caixa.querySelectorAll("[data-iq]").forEach(inp => inp.addEventListener("input", () => {
+      const i = COT.itens[+inp.dataset.iq]; i.quantidade = inp.value;
+      const q = i.peca_id && lista.querySelector(`[data-cq="${i.peca_id}"]`); if (q) q.value = inp.value;
+      contagem(); salvarCotacao();
+    }));
+    caixa.querySelectorAll("[data-tira]").forEach(b => b.onclick = () => { COT.itens.splice(+b.dataset.tira, 1); salvarCotacao(); desenharItens(); desenharPecas(); });
+    contagem();
+  };
+  const mudar = (p, quantidade) => {   // quantidade vazia ou zero tira a peça da cotação
+    const i = daPeca(p.id);
+    if (!(num(quantidade) > 0)) COT.itens = COT.itens.filter(x => x !== i);
+    else if (i) i.quantidade = quantidade;
+    else COT.itens.push({ peca_id: p.id, nome: p.nome, quantidade });
+    salvarCotacao(); desenharItens();
+  };
+  const desenharPecas = () => {
+    const t = UI.cotBusca.trim().toUpperCase(), pos = lista.scrollTop;
+    lista.innerHTML = buscarPecas(t, Infinity).map(p => { const i = daPeca(p.id); return `<label class="li ct-li"><input type="checkbox" data-ck="${p.id}" ${i ? "checked" : ""}><div class="li-main"><b>${esc(p.nome)}</b><small>${esc([p.marca, p.codigo, p.aplicacao].filter(Boolean).join(" · ") || "—")} · estoque ${qt(p.estoque)}</small></div>
+      <input class="input ct-q" data-cq="${p.id}" inputmode="decimal" value="${esc(i ? i.quantidade : "")}" placeholder="Qtd" aria-label="Quantidade de ${esc(p.nome)}"></label>`; }).join("")
+      + (t ? `<button class="li" id="ct-novo" type="button"><span class="ico ent">+</span><div class="li-main"><b>Pôr “${esc(t)}” na cotação</b><small>peça não cadastrada</small></div></button>` : "")
+      || '<div class="vazio">Nenhuma peça cadastrada ainda.</div>';
+    lista.scrollTop = pos;
+    lista.querySelectorAll("[data-ck]").forEach(c => c.addEventListener("change", () => {
+      const p = pecaPorId(c.dataset.ck), v = c.checked ? (precisaRepor(p) ? String(sugestao(p)) : "1") : "";
+      lista.querySelector(`[data-cq="${p.id}"]`).value = v; mudar(p, v);
+    }));
+    lista.querySelectorAll("[data-cq]").forEach(q => q.addEventListener("input", () => {
+      lista.querySelector(`[data-ck="${q.dataset.cq}"]`).checked = num(q.value) > 0; mudar(pecaPorId(q.dataset.cq), q.value);
+    }));
+    const novo = lista.querySelector("#ct-novo");
+    if (novo) novo.onclick = () => {
+      const item = { peca_id: null, nome: t, detalhe: "", quantidade: "1" };
+      if (!COT.itens.some(x => mesmoItem(item, x))) COT.itens.push(item);
+      UI.cotBusca = ""; el.querySelector("#ct-busca").value = ""; salvarCotacao(); desenharItens(); desenharPecas();
+    };
+  };
+  desenharPecas(); desenharItens();
+  lista.scrollTop = UI.cotRolagem; lista.addEventListener("scroll", () => { UI.cotRolagem = lista.scrollTop; });
+  el.querySelector("#ct-busca").addEventListener("input", e => { UI.cotBusca = e.target.value; desenharPecas(); lista.scrollTop = 0; });
+  el.querySelector("#ct-obs").addEventListener("input", e => { COT.observacao = e.target.value; contagem(); salvarCotacao(); });
+  el.querySelector("#ct-repor").onclick = () => {
+    let n = 0; for (const p of repor) if (!daPeca(p.id)) { COT.itens.push({ peca_id: p.id, nome: p.nome, quantidade: String(sugestao(p)) }); n++; }
+    salvarCotacao(); desenharItens(); desenharPecas(); toast(n ? `${n} peça(s) para repor na cotação.` : "Essas peças já estão na cotação.");
+  };
+  el.querySelector("#ct-zap").onclick = () => window.open("https://wa.me/?text=" + encodeURIComponent(textoCotacao()), "_blank");
+  el.querySelector("#ct-pdf").onclick = async () => {
+    const b = el.querySelector("#ct-pdf"), l = itensCotados(); b.disabled = true;
+    try {
+      await baixarPDF({ titulo: "Cotação de preços", sub: "Favor preencher o preço de cada peça." + (COT.observacao ? " " + COT.observacao : ""),
+        resumo: [["Data", fmtData(hoje())], ["Itens", String(l.length)]],
+        tabelas: [{ cols: [["Peça"], ["Marca · código · moto"], ["Qtd", "q"], ["Preço un. (R$)"], ["Total (R$)"]], linhas: l.map(i => [nomeItem(i), detalheItem(i), num(i.quantidade), "", ""]) }] });
+    } catch (e) { toast("Não consegui gerar o PDF: " + (e.message || e), true); }
+    b.disabled = false;
+  };
+  el.querySelector("#ct-limpar").onclick = async () => {
+    if (!(await confirmar("Limpar cotação", `Tirar os ${COT.itens.length} item(ns) da cotação? O pedido e o estoque não mudam.`, "Limpar cotação", true))) return;
+    COT.itens = []; COT.observacao = ""; salvarCotacao(true); render();
+  };
+  // Usar duas vezes a mesma cotação não dobra nada: a quantidade do pedido fica igual à da cotação.
+  el.querySelector("#ct-pedido").onclick = () => {
+    const l = itensCotados(), outras = PED.itens.filter(x => !l.some(i => mesmoItem(i, x))).length;
+    for (const i of l) {
+      const ja = PED.itens.find(x => mesmoItem(i, x));
+      if (ja) ja.quantidade = i.quantidade;
+      else PED.itens.push({ peca_id: i.peca_id, nome: i.nome, detalhe: i.detalhe || "", quantidade: i.quantidade, custo: "" });
+    }
+    salvarPedido(); UI.pedidoAba = "pedido"; render(); window.scrollTo(0, 0);
+    toast(`${l.length} peça(s) no pedido. Agora ponha os preços.` + (outras ? ` O pedido já tinha mais ${outras} peça(s), que continuam nele.` : ""), false, 6000);
+    const v = [...document.querySelectorAll("#pagina [data-c]")].find(x => !x.value); if (v) v.focus();
+  };
+}
+
 PAGINAS.pedido = el => {
+  if (UI.pedidoAba === "cotacao") return telaCotacao(el);
   const repor = S.pecas.filter(precisaRepor), proc = S.procuradas.filter(x => x.status === "pendente");
   const forn = [...new Set(S.movimentos.filter(m => m.fornecedor).map(m => m.fornecedor))];
   const n = PED.itens.length;
   el.innerHTML = cab("Pedido de compra", "Monte a lista do que comprar, mande para o fornecedor e, quando chegar, dê entrada de tudo de uma vez.",
-    `<button class="btn" id="pd-pdf" type="button" ${n ? "" : "disabled"}>${ic("pdf", 17)} Baixar PDF</button><button class="btn" id="pd-zap" type="button" ${n ? "" : "disabled"}>${ic("zap", 17)} WhatsApp</button>`) + `
+    `<button class="btn" id="pd-pdf" type="button" ${n ? "" : "disabled"}>${ic("pdf", 17)} Baixar PDF</button><button class="btn" id="pd-zap" type="button" ${n ? "" : "disabled"}>${ic("zap", 17)} WhatsApp</button>`) + abasPedido() + `
   <div class="form-cols">
     <div class="stack">
       <div class="card card-pad"><div class="form">
@@ -752,11 +906,12 @@ PAGINAS.pedido = el => {
       <div class="lista">${PED.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(detalheItem(i) || "—")}${i.peca_id && pecaPorId(i.peca_id) ? ` · estoque ${qt(pecaPorId(i.peca_id).estoque)}` : " · não cadastrada"}</small>
           <div class="row2" style="margin-top:6px"><input class="input" data-q="${k}" inputmode="decimal" value="${esc(i.quantidade)}" aria-label="Quantidade" placeholder="Qtd"><input class="input" data-c="${k}" inputmode="decimal" value="${esc(i.custo)}" aria-label="Custo unitário" placeholder="Custo un. R$"></div></div>
         <div class="li-side"><b data-sub="${k}">${brl(num(i.quantidade) * num(i.custo))}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Adicione as peças ao lado.</div>'}</div>
-      ${n ? `<div class="card-pad" style="border-top:1px solid var(--border)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b>Total estimado</b><b id="pd-total" style="font-size:18px">${brl(totalPedido())}</b></div>
+      ${n ? `<div class="card-pad" style="border-top:1px solid var(--border)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div><b>Total estimado</b><small id="pd-sem" class="hint" style="display:block">${semPreco()}</small></div><b id="pd-total" style="font-size:18px">${brl(totalPedido())}</b></div>
         <button class="btn primary block" id="pd-chegou" type="button">${ic("entrada", 18)} Pedido chegou: dar entrada</button>
         <button class="btn ghost block" id="pd-limpar" type="button" style="margin-top:8px">${ic("lixo", 17)} Limpar pedido</button></div>` : ""}
     </div>
   </div>`;
+  ligarAbasPedido(el);
   el.querySelector("#pd-forn").addEventListener("input", e => { PED.fornecedor = e.target.value.toUpperCase(); salvarPedido(); });
   el.querySelector("#pd-obs").addEventListener("input", e => { PED.observacao = e.target.value; salvarPedido(); });
   ligarBusca(el.querySelector("#pd-peca"), t => {
@@ -778,7 +933,7 @@ PAGINAS.pedido = el => {
       if (addPedido(p ? { peca_id: p.id, nome: p.nome, quantidade: vNum(x.quantidade) || "1", custo: vNum(p.custo) } : { peca_id: null, nome: String(x.descricao).toUpperCase(), detalhe: x.aplicacao || "", quantidade: vNum(x.quantidade) || "1", custo: "" })) novos++; }
     salvarPedido(); render(); toast(novos ? `${novos} peça(s) procurada(s) no pedido.` : "As procuradas já estão no pedido (quantidade somada).");
   };
-  const atualizaTotal = k => { const i = PED.itens[k]; el.querySelector(`[data-sub="${k}"]`).textContent = brl(num(i.quantidade) * num(i.custo)); el.querySelector("#pd-total").textContent = brl(totalPedido()); salvarPedido(); };
+  const atualizaTotal = k => { const i = PED.itens[k]; el.querySelector(`[data-sub="${k}"]`).textContent = brl(num(i.quantidade) * num(i.custo)); el.querySelector("#pd-total").textContent = brl(totalPedido()); el.querySelector("#pd-sem").textContent = semPreco(); salvarPedido(); };
   el.querySelectorAll("[data-q]").forEach(inp => inp.addEventListener("input", () => { PED.itens[+inp.dataset.q].quantidade = inp.value; atualizaTotal(+inp.dataset.q); }));
   el.querySelectorAll("[data-c]").forEach(inp => inp.addEventListener("input", () => { PED.itens[+inp.dataset.c].custo = inp.value; atualizaTotal(+inp.dataset.c); }));
   el.querySelectorAll("[data-tira]").forEach(b => b.onclick = () => { PED.itens.splice(+b.dataset.tira, 1); salvarPedido(); render(); });
@@ -805,7 +960,8 @@ PAGINAS.pedido = el => {
     if (!ok.length) return toast("Nenhum item cadastrado com quantidade para dar entrada. Cadastre a peça em Entrada de peças.", true, 6000);
     const txt = `Dar entrada de <b>${ok.length} peça(s)</b>${PED.fornecedor ? ` do fornecedor <b>${esc(PED.fornecedor)}</b>` : ""}, com a quantidade e o custo do pedido?`
       + (fora.length ? `<br><br>Ficam no pedido, sem entrada (não cadastradas ou sem quantidade): ${fora.map(i => esc(nomeItem(i))).join(", ")}.` : "");
-    if (!(await confirmar("Pedido chegou", txt, "Dar entrada"))) return;
+    const sem = ok.filter(i => !(num(i.custo) > 0)).length;
+    if (!(await confirmar("Pedido chegou", txt + (sem ? `<br><br><b>${sem} peça(s) sem preço</b> entram com o custo que já está no cadastro.` : ""), "Dar entrada"))) return;
     if (pedidoNoBanco) await salvarPedido(true);   // termina de guardar o que acabou de ser digitado
     const fornecedor = PED.fornecedor.trim() || null;
     const gravou = await gravarE(async () => {

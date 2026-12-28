@@ -4,7 +4,7 @@
 
 create table if not exists public.pedidos (
   id            uuid primary key default gen_random_uuid(),
-  status        text not null default 'aberto' check (status in ('aberto', 'recebido')),
+  status        text not null default 'aberto' check (status in ('aberto', 'recebido', 'cotacao')),
   fornecedor    text,
   observacao    text,
   itens         jsonb not null default '[]'::jsonb,   -- [{peca_id, nome, detalhe, quantidade, custo}]
