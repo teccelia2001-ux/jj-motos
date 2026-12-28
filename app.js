@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 20;
+const VERSAO_APP = 21;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -1612,38 +1612,41 @@ function baixarArquivo(blob, nome) {
 async function baixarExcelCotacao(itens, observacao) {
   await carregarScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
   const wb = new window.ExcelJS.Workbook(); wb.creator = "JJ Motos"; wb.calcProperties.fullCalcOnLoad = true;
-  const TOPO = 9, ult = TOPO + itens.length, fim = ult + 1;
+  const TOPO = observacao ? 5 : 4, ult = TOPO + itens.length, fim = ult + 1;
   const ws = wb.addWorksheet("Cotação", { views: [{ state: "frozen", ySplit: TOPO, showGridLines: false }],
     pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${TOPO}:${TOPO}`, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
-  ws.columns = [{ width: 40 }, { width: 44 }, { width: 8 }, { width: 15 }, { width: 16 }];
-  try { ws.addImage(wb.addImage({ base64: await logoJpeg(), extension: "jpeg" }), { tl: { col: 0.1, row: 0.2 }, ext: { width: 126, height: 84 } }); } catch {}
+  ws.columns = [{ width: 34 }, { width: 37 }, { width: 19 }, { width: 7 }, { width: 15 }, { width: 14 }];
+  [27, 19, 28].forEach((h, k) => { ws.getRow(k + 1).height = h; });
+  try { ws.addImage(wb.addImage({ base64: await logoJpeg(), extension: "jpeg" }), { tl: { col: 0.05, row: 0.15 }, ext: { width: 132, height: 88 } }); } catch {}
   const cor = c => ({ type: "pattern", pattern: "solid", fgColor: { argb: c } }), fio = { style: "thin", color: { argb: "FFCBD5E1" } }, borda = { top: fio, left: fio, bottom: fio, right: fio };
   const texto = (cel, v, fonte) => { const c = ws.getCell(cel); c.value = v; c.font = Object.assign({ name: "Arial", size: 10 }, fonte); return c; };
-  texto("B1", "Cotação de preços", { size: 16, bold: true });
-  texto("B2", "Data: " + fmtData(hoje()));
-  texto("B3", "Preencha só a coluna amarela. O total é calculado sozinho.", { color: { argb: "FF475569" } });
-  texto("B4", "Fornecedor:", { bold: true });
-  ws.mergeCells("B5:E5"); const forn = ws.getCell("B5"); forn.fill = cor("FFFFF9C4"); forn.border = borda; forn.font = { name: "Arial", size: 10 };
-  if (observacao) { ws.mergeCells("A7:E7"); texto("A7", "Obs.: " + observacao).alignment = { wrapText: true, vertical: "top" }; ws.getRow(7).height = 15 * Math.ceil(observacao.length / 110 + .2); }
-  ["Peça", "Modelo da moto", "Qtd", "Preço un. (R$)", "Total (R$)"].forEach((t, i) => {
+  const amarelo = cor("FFFFF9C4"), meio = { vertical: "middle" };
+  texto("B1", "Cotação de preços", { size: 16, bold: true }).alignment = meio;
+  texto("B2", "Data: " + fmtData(hoje())).alignment = meio;
+  texto("B3", "Preencha só as colunas amarelas. O total é calculado sozinho.", { size: 9, color: { argb: "FF475569" } }).alignment = { vertical: "top", wrapText: true };
+  texto("C2", "Fornecedor:", { bold: true }).alignment = { vertical: "bottom" };
+  ws.mergeCells("C3:F3"); const forn = ws.getCell("C3"); forn.fill = amarelo; forn.border = borda; forn.font = { name: "Arial", size: 11, bold: true }; forn.alignment = meio;
+  if (observacao) { ws.mergeCells("A4:F4"); texto("A4", "Obs.: " + observacao).alignment = { wrapText: true, vertical: "middle" }; ws.getRow(4).height = 5 + 14 * Math.ceil(observacao.length / 110 + .2); }
+  ["Peça", "Modelo da moto", "Marca", "Qtd", "Preço un. (R$)", "Total (R$)"].forEach((t, i) => {
     const c = ws.getCell(TOPO, i + 1); c.value = t; c.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } }; c.fill = cor("FFB91C1C"); c.border = borda;
-    c.alignment = { horizontal: i > 1 ? "center" : "left", vertical: "middle" };
+    c.alignment = { horizontal: i > 2 ? "center" : "left", vertical: "middle" };
   });
   ws.getRow(TOPO).height = 20;
   itens.forEach((i, k) => {
     const n = TOPO + 1 + k;
-    [nomeItem(i), motoItem(i), num(i.quantidade), null, { formula: `IF(D${n}="","",C${n}*D${n})`, result: "" }].forEach((v, c) => {
+    [nomeItem(i), motoItem(i), null, num(i.quantidade), null, { formula: `IF(E${n}="","",D${n}*E${n})`, result: "" }].forEach((v, c) => {
       const cel = ws.getCell(n, c + 1); cel.value = v; cel.font = { name: "Arial", size: 10 }; cel.border = borda;
-      cel.alignment = { vertical: "middle", horizontal: c === 2 ? "center" : c > 2 ? "right" : "left", wrapText: c < 2 };
-      if (c > 2) cel.numFmt = "#,##0.00";
+      cel.alignment = { vertical: "middle", horizontal: c === 3 ? "center" : c > 3 ? "right" : "left", wrapText: c < 3 };
+      if (c > 3) cel.numFmt = "#,##0.00";
     });
-    const p = ws.getCell(n, 4); p.fill = cor("FFFFF9C4");
+    ws.getCell(n, 3).fill = amarelo;
+    const p = ws.getCell(n, 5); p.fill = amarelo;
     p.dataValidation = { type: "decimal", operator: "greaterThanOrEqual", formulae: [0], allowBlank: true, showErrorMessage: true, errorTitle: "Preço", error: "Digite só o número, por exemplo 12,50." };
   });
-  ws.mergeCells(`A${fim}:D${fim}`);
-  for (let c = 1; c <= 5; c++) { ws.getCell(fim, c).border = borda; ws.getCell(fim, c).fill = cor("FFF1F5F9"); }
+  ws.mergeCells(`A${fim}:E${fim}`);
+  for (let c = 1; c <= 6; c++) { ws.getCell(fim, c).border = borda; ws.getCell(fim, c).fill = cor("FFF1F5F9"); }
   texto(`A${fim}`, "Total da cotação", { bold: true }).alignment = { horizontal: "right" };
-  const tot = texto(`E${fim}`, { formula: `SUM(E${TOPO + 1}:E${ult})`, result: 0 }, { bold: true }); tot.numFmt = "#,##0.00";
+  const tot = texto(`F${fim}`, { formula: `SUM(F${TOPO + 1}:F${ult})`, result: 0 }, { bold: true }); tot.numFmt = "#,##0.00";
   baixarArquivo(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "COTAÇÃO DE PREÇO.xlsx");
 }
 // Lê a cotação preenchida. Acha as colunas pelo título, então pode ter linha a mais, ordem trocada ou coluna movida.
@@ -1667,7 +1670,7 @@ async function lerExcelCotacao(arquivo) {
         return;
       }
       const nome = String(cels[col.nome] ?? "").trim(); if (!nome || norm(nome).startsWith("total da cotacao")) return;
-      linhas.push({ nome, marca: String(cels[col.marca] ?? ""), moto: String(cels[col.moto] ?? ""), quantidade: num(cels[col.qtd]), preco: r2(num(cels[col.preco])) });
+      linhas.push({ nome, marca: String(cels[col.marca] ?? "").trim().toUpperCase(), moto: String(cels[col.moto] ?? ""), quantidade: num(cels[col.qtd]), preco: r2(num(cels[col.preco])) });
     });
     if (col && linhas.length) return { fornecedor, linhas };
   }
@@ -1683,14 +1686,15 @@ async function pedidoPeloExcel(arquivo) {
     const daMoto = so.filter(i => norm(motoItem(i)) === norm(l.moto));
     return daMoto.find(i => norm(marcaItem(i)) === norm(l.marca)) || daMoto[0] || (so.length === 1 ? so[0] : null);
   };
-  const com = [], sem = [], mudou = [], foraCad = [];
+  const com = [], sem = [], mudou = [], foraCad = [], outraMarca = [];
   for (const l of linhas) {
     const i = achar(l); if (i) usados.add(i);
     if (!(l.preco > 0)) { sem.push(l.nome); continue; }
     const cotada = i && COT.itens.includes(i) ? num(i.quantidade) : 0, q = l.quantidade > 0 ? l.quantidade : cotada || 1;
     if (cotada && cotada !== q) mudou.push(`${l.nome}: ${qt(cotada)} → ${qt(q)}`);
     if (!i || !i.peca_id) foraCad.push(l.nome);
-    com.push({ peca_id: i ? i.peca_id : null, nome: i ? i.nome : l.nome.toUpperCase(), detalhe: i ? i.detalhe || "" : l.moto, quantidade: vNum(q), custo: vNum(l.preco) });
+    else if (l.marca && norm(l.marca) !== norm(pecaPorId(i.peca_id)?.marca)) outraMarca.push(`${l.nome}: ${pecaPorId(i.peca_id)?.marca || "sem marca"} → ${l.marca}`);
+    com.push({ peca_id: i ? i.peca_id : null, nome: i ? i.nome : l.nome.toUpperCase(), detalhe: i ? i.detalhe || "" : l.moto, quantidade: vNum(q), custo: vNum(l.preco), ...(l.marca ? { marca: l.marca } : {}) });
   }
   if (!com.length) return toast("Nenhuma peça da planilha tem preço. Confira se a coluna de preço foi preenchida e salva.", true, 7000);
   const total = r2(com.reduce((s, i) => s + num(i.quantidade) * num(i.custo), 0)), li = a => a.map(esc).join(", ");
@@ -1698,11 +1702,12 @@ async function pedidoPeloExcel(arquivo) {
   const txt = [`<b>${com.length} peça(s) com preço</b>${fornecedor ? `, do fornecedor <b>${esc(fornecedor)}</b>` : ""}. Total: <b>${brl(total)}</b>.`,
     sem.length && `<b>Sem preço, não entram agora:</b> ${li(sem)}.`,
     mudou.length && `<b>Quantidade diferente da cotação</b> (vale a da planilha): ${li(mudou)}.`,
+    outraMarca.length && `<b>Marca diferente do cadastro:</b> ${li(outraMarca)}.`,
     foraCad.length && `<b>Não cadastradas:</b> ${li(foraCad)}.`,
     outras && `O pedido já tem mais ${outras} peça(s), que continuam nele.`,
     fornecedor && antes && norm(antes) !== norm(fornecedor) && `O fornecedor do pedido muda de ${esc(antes)} para ${esc(fornecedor)}.`].filter(Boolean).join("<br><br>");
   if (!(await confirmar("Preços da planilha", txt, "Pôr no pedido"))) return;
-  for (const i of com) { const ja = PED.itens.find(x => mesmoItem(i, x)); if (ja) Object.assign(ja, { quantidade: i.quantidade, custo: i.custo }, !ja.peca_id && i.detalhe ? { detalhe: i.detalhe } : null); else PED.itens.push(i); }
+  for (const i of com) { const ja = PED.itens.find(x => mesmoItem(i, x)); if (ja) Object.assign(ja, { quantidade: i.quantidade, custo: i.custo }, !ja.peca_id && i.detalhe ? { detalhe: i.detalhe } : null, i.marca ? { marca: i.marca } : null); else PED.itens.push(i); }
   if (fornecedor) PED.fornecedor = fornecedor;
   salvarPedido(); UI.pedidoAba = "pedido"; render(); window.scrollTo(0, 0);
   toast(`${com.length} peça(s) com preço no pedido. Confira a marca.`);
