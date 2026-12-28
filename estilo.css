@@ -410,3 +410,73 @@ html[data-tema="escuro"] .input::placeholder { color: #5f6b7e; }
 .ct-li { cursor: pointer; }
 .ct-li input[type=checkbox] { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--brand); }
 .input.ct-q { width: 76px; flex-shrink: 0; text-align: center; }
+
+/* ---------- Ajuste fino do celular ----------
+   Nada passa da largura da tela e nada dá zoom: campo com letra de 16px não
+   faz o iPhone aproximar ao tocar, e o toque só rola a página. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media screen and (max-width: 899px) {
+  html, body { touch-action: pan-x pan-y; overscroll-behavior-y: contain; }
+  .shell, .main, .page { max-width: 100%; }
+  .input, .input.ct-q, select.input, textarea.input { font-size: 16px; }
+  .input.grande { font-size: 18px; }
+  .btn.sm { min-height: 38px; }
+  .chip { min-height: 40px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .versao .btn { min-height: 38px; }
+  .page-head { gap: 10px; }
+  .page-head > div:first-child { flex: 1 1 100%; }
+  .page-head p { font-size: 12.5px; }
+  /* botões do topo dividem a largura por igual */
+  .head-acoes { width: 100%; }
+  .head-acoes .btn { flex: 1 1 auto; padding: 0 12px; }
+  .mes-sel { width: 100%; }
+  .mes-sel .input { flex: 1; }
+  /* nome da peça e da moto aparecem inteiros, em vez de cortados */
+  .li-main b, .li-main small { white-space: normal; overflow-wrap: anywhere; }
+  .li-main small { line-height: 1.35; }
+  .li-side { max-width: 46%; }
+  .li-side small { white-space: normal; }
+  .li-side.li-acoes { flex: 1 1 100%; max-width: none; }
+  .li-acoes .btn { flex: 1 1 auto; }
+  .ct-lista { max-height: 50vh; }
+  .filtros > .field { flex: 1 1 140px; }
+  .kpi { min-width: 0; padding: 12px; }
+  .kpi strong { overflow-wrap: anywhere; }
+  .modal-head h3 { overflow-wrap: anywhere; min-width: 0; }
+  .acoes .btn { white-space: normal; }
+  .toast { width: max-content; }
+}
+@media screen and (max-width: 899px) {
+  .rel-menu { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rel-op { padding: 10px 12px; gap: 9px; align-items: center; }
+  .rel-op small { display: none; }
+  .rel-op .ico { width: 30px; height: 30px; }
+  .rel-resumo { grid-template-columns: 1fr 1fr; }
+  .rel-resumo div { padding: 10px 14px; }
+  .rel-resumo div + div { border-left: 0; }
+  .rel-resumo strong { font-size: 16px; overflow-wrap: anywhere; }
+  /* relatório: cada linha da tabela vira um cartão */
+  .cartoes, .cartoes tbody, .cartoes tfoot { display: block; }
+  .cartoes thead { display: none; }
+  .cartoes tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .cartoes td, .cartoes .n { display: block; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  .cartoes td:empty { display: none; }
+  .cartoes td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; font-weight: 700; color: var(--text-muted); }
+  .cartoes td.tit { grid-column: 1 / -1; order: -1; font-weight: 700; font-size: 14.5px; }
+  .cartoes td.larga, .cartoes td.vazio { grid-column: 1 / -1; }
+  .cartoes tfoot tr { background: var(--surface-2); border-top: 2px solid var(--border-strong); border-bottom: 0; }
+  .cartoes tfoot td { background: none; border: 0; }
+}
+@media screen and (min-width: 600px) and (max-width: 899px) {
+  .rel-menu, .rel-resumo, .cartoes tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media screen and (max-width: 480px) {
+  .tab-venda { font-size: 12.5px; }
+  .tab-venda th, .tab-venda td { padding: 8px 6px; }
+  .tab-venda th:first-child, .tab-venda td:first-child { padding-left: 10px; overflow-wrap: anywhere; }
+  .tab-venda th:last-child, .tab-venda td:last-child { padding-right: 10px; }
+  #modal .kpi { padding: 10px; }
+  #modal .kpi strong { font-size: 16px; }
+  #modal .kpi span, #modal .kpi small { overflow-wrap: anywhere; letter-spacing: 0; }
+}

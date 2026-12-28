@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 16;
+const VERSAO_APP = 17;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -464,19 +464,20 @@ function campoPeca(id, pecaId, rotulo) {
 const listaMarcas = () => `<datalist id="dl-marca">${[...new Set(S.pecas.map(x => x.marca).filter(Boolean))].sort().map(m => `<option value="${esc(m)}">`).join("")}</datalist>`;
 
 // ---------- Cadastro de peça ----------
-function formPeca(p, preenche, aoSalvar) {
+function formPeca(p, preenche, aoSalvar, cotar) {
   const nova = !p;
   p = p || Object.assign({ nome: "", marca: "", aplicacao: "", unidade: "un", estoque_minimo: 1, preco_venda: "", custo: "" }, preenche || {});
   abrirModal(nova ? "Cadastrar peça" : "Editar peça", `<form class="form" id="f-peca">
     <div class="field"><label>Nome da peça *</label><input class="input maiusc" name="nome" required maxlength="120" autocapitalize="characters" value="${esc(p.nome)}" placeholder="ex.: Pastilha de freio dianteira"></div>
     <div class="row2"><div class="field"><label>Marca</label><input class="input maiusc" name="marca" list="dl-marca" autocapitalize="characters" value="${esc(p.marca)}" placeholder="ex.: Cobreq"></div>
       <div class="field"><label>Serve na moto</label><input class="input" name="aplicacao" value="${esc(p.aplicacao)}" placeholder="ex.: CG 160, Fan"></div></div>
+    ${cotar ? `<div class="field"><label>Quantidade para cotar *</label><input class="input" name="cotar" required inputmode="decimal" value="1"></div>` : ""}
     <div class="row2"><div class="field"><label>Unidade</label><select class="input" name="unidade">${UNIDADES.map(u => `<option${u === p.unidade ? " selected" : ""}>${u}</option>`).join("")}</select></div>
       <div class="field"><label>Estoque mínimo</label><input class="input" name="estoque_minimo" inputmode="decimal" value="${esc(qt(p.estoque_minimo))}"></div></div>
     ${listaMarcas()}
     <div class="row2"><div class="field"><label>${nova ? "Custo (compra)" : "Custo médio"}</label><input class="input" name="custo" inputmode="decimal" value="${p.custo === "" ? "" : esc(String(p.custo).replace(".", ","))}" placeholder="0,00"></div>
       <div class="field"><label>Preço de venda</label><input class="input" name="preco_venda" inputmode="decimal" value="${p.preco_venda === "" ? "" : esc(String(p.preco_venda).replace(".", ","))}" placeholder="0,00"></div></div>
-    ${nova ? `<div class="field"><label>Quantidade que já tem agora</label><input class="input" name="inicial" inputmode="decimal" placeholder="0"><span class="hint">Entra no estoque como primeira entrada.</span></div>`
+    ${nova ? `<div class="field"><label>${cotar ? "Quantidade que já tem no estoque" : "Quantidade que já tem agora"}</label><input class="input" name="inicial" inputmode="decimal" placeholder="0"><span class="hint">Entra no estoque como primeira entrada.</span></div>`
       : `<p class="hint" style="margin:0">O estoque (${qt(p.estoque)} ${esc(p.unidade)}) muda só por entrada, saída ou ajuste. O custo médio se atualiza sozinho a cada entrada.</p>`}
     <div class="acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="submit">Salvar peça</button></div></form>`, c => {
     const f = c.querySelector("#f-peca"); f.nome.focus();
@@ -488,14 +489,15 @@ function formPeca(p, preenche, aoSalvar) {
       if (dup && !(await confirmar("Peça parecida", `Já existe <b>${esc(dup.nome)}</b> cadastrada. Cadastrar outra assim mesmo?`, "Cadastrar")) ) return;
       const dados = { nome, marca, aplicacao: f.aplicacao.value.trim() || null,
         unidade: f.unidade.value, estoque_minimo: num(f.estoque_minimo.value), preco_venda: num(f.preco_venda.value), custo: num(f.custo.value) };
-      const ini = nova ? num(f.inicial.value) : 0;
+      const ini = nova ? num(f.inicial.value) : 0, qCotar = cotar ? f.cotar.value.trim() : "";
+      if (cotar && !(num(qCotar) > 0)) return toast("Informe a quantidade para cotar.", true);
       f.querySelector("[type=submit]").disabled = true;
       const r = await gravarE(async () => {
         const row = nova ? await B.inserir("pecas", dados) : await B.atualizar("pecas", p.id, Object.assign(dados, { atualizado_em: new Date().toISOString() }));
         if (ini > 0) await B.inserir("movimentos", { peca_id: row.id, peca_nome: row.nome, tipo: "entrada", quantidade: ini, custo_unit: dados.custo, observacao: "Estoque inicial" });
         return row;
       }, nova ? "Peça cadastrada." : "Peça atualizada.");
-      if (r) { fecharModal(); if (aoSalvar) aoSalvar(r); else render(); }
+      if (r) { fecharModal(); if (aoSalvar) aoSalvar(r, qCotar); else render(); }
       else f.querySelector("[type=submit]").disabled = false;
     };
   });
@@ -783,6 +785,7 @@ function telaCotacao(el) {
   <div class="form-cols">
     <div class="card"><div class="card-pad"><div class="form">
         <div class="field"><label for="ct-busca">Escolha as peças</label><input class="input maiusc" id="ct-busca" autocomplete="off" autocapitalize="characters" placeholder="Digite nome ou moto" value="${esc(UI.cotBusca)}"></div>
+        <button class="btn" id="ct-nova" type="button">${ic("mais2", 17)} Cadastrar peça nova</button>
         <button class="btn" id="ct-repor" type="button" ${repor.length ? "" : "disabled"}>${ic("caixa", 17)} Marcar peças para repor (${repor.length})</button>
       </div></div>
       <div class="lista ct-lista" id="ct-pecas"></div></div>
@@ -823,11 +826,18 @@ function telaCotacao(el) {
     else COT.itens.push({ peca_id: p.id, nome: p.nome, quantidade });
     salvarCotacao(); desenharItens();
   };
+  // cadastra a peça e já põe na cotação; se ela estava lá sem cadastro, só liga uma na outra
+  const cadastrar = nome => formPeca(null, { nome, aplicacao: (COT.itens.find(i => !i.peca_id && nome && norm(i.nome) === norm(nome)) || {}).detalhe || "" }, (p, quantidade) => {
+    const solta = COT.itens.find(i => !i.peca_id && norm(i.nome) === norm(p.nome));
+    if (solta) Object.assign(solta, { peca_id: p.id, nome: p.nome, quantidade });
+    else COT.itens.push({ peca_id: p.id, nome: p.nome, quantidade });
+    UI.cotBusca = ""; salvarCotacao(true); render(); toast(`${p.nome} cadastrada e na cotação.`);
+  }, true);
   const desenharPecas = () => {
     const t = UI.cotBusca.trim().toUpperCase(), pos = lista.scrollTop;
     lista.innerHTML = buscarPecas(t, Infinity).map(p => { const i = daPeca(p.id); return `<label class="li ct-li"><input type="checkbox" data-ck="${p.id}" ${i ? "checked" : ""}><div class="li-main"><b>${esc(p.nome)}</b><small>${esc(p.aplicacao || "—")} · estoque ${qt(p.estoque)}</small></div>
       <input class="input ct-q" data-cq="${p.id}" inputmode="decimal" value="${esc(i ? i.quantidade : "")}" placeholder="Qtd" aria-label="Quantidade de ${esc(p.nome)}"></label>`; }).join("")
-      + (t ? `<button class="li" id="ct-novo" type="button"><span class="ico ent">+</span><div class="li-main"><b>Pôr “${esc(t)}” na cotação</b><small>peça não cadastrada</small></div></button>` : "")
+      + (t ? `<button class="li" id="ct-cad" type="button"><span class="ico aju">+</span><div class="li-main"><b>Cadastrar “${esc(t)}”</b><small>cadastra a peça e põe na cotação</small></div></button><button class="li" id="ct-novo" type="button"><span class="ico ent">+</span><div class="li-main"><b>Pôr “${esc(t)}” na cotação</b><small>sem cadastrar a peça</small></div></button>` : "")
       || '<div class="vazio">Nenhuma peça cadastrada ainda.</div>';
     lista.scrollTop = pos;
     lista.querySelectorAll("[data-ck]").forEach(c => c.addEventListener("change", () => {
@@ -837,6 +847,7 @@ function telaCotacao(el) {
     lista.querySelectorAll("[data-cq]").forEach(q => q.addEventListener("input", () => {
       lista.querySelector(`[data-ck="${q.dataset.cq}"]`).checked = num(q.value) > 0; mudar(pecaPorId(q.dataset.cq), q.value);
     }));
+    const cad = lista.querySelector("#ct-cad"); if (cad) cad.onclick = () => cadastrar(t);
     const novo = lista.querySelector("#ct-novo");
     if (novo) novo.onclick = () => {
       const item = { peca_id: null, nome: t, detalhe: "", quantidade: "1" };
@@ -848,6 +859,7 @@ function telaCotacao(el) {
   lista.scrollTop = UI.cotRolagem; lista.addEventListener("scroll", () => { UI.cotRolagem = lista.scrollTop; });
   el.querySelector("#ct-busca").addEventListener("input", e => { UI.cotBusca = e.target.value; desenharPecas(); lista.scrollTop = 0; });
   el.querySelector("#ct-obs").addEventListener("input", e => { COT.observacao = e.target.value; contagem(); salvarCotacao(); });
+  el.querySelector("#ct-nova").onclick = () => cadastrar(UI.cotBusca.trim().toUpperCase());
   el.querySelector("#ct-repor").onclick = () => {
     let n = 0; for (const p of repor) if (!daPeca(p.id)) { COT.itens.push({ peca_id: p.id, nome: p.nome, quantidade: String(sugestao(p)) }); n++; }
     salvarCotacao(); desenharItens(); desenharPecas(); toast(n ? `${n} peça(s) para repor na cotação.` : "Essas peças já estão na cotação.");
@@ -921,7 +933,7 @@ PAGINAS.pedido = el => {
       <div class="lista">${PED.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(motoItem(i) || "—")}${i.peca_id && pecaPorId(i.peca_id) ? ` · estoque ${qt(pecaPorId(i.peca_id).estoque)}` : " · não cadastrada"}</small>
           <input class="input maiusc" data-m="${k}" list="dl-marca" autocapitalize="characters" style="margin-top:6px" value="${esc(marcaItem(i))}" aria-label="Marca" placeholder="Marca">
           <div class="row2" style="margin-top:6px"><input class="input" data-q="${k}" inputmode="decimal" value="${esc(i.quantidade)}" aria-label="Quantidade" placeholder="Qtd"><input class="input" data-c="${k}" inputmode="decimal" value="${esc(i.custo)}" aria-label="Custo unitário" placeholder="Custo un. R$"></div></div>
-        <div class="li-side"><b data-sub="${k}">${brl(num(i.quantidade) * num(i.custo))}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Adicione as peças ao lado.</div>'}</div>
+        <div class="li-side"><b data-sub="${k}">${brl(num(i.quantidade) * num(i.custo))}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Nenhuma peça ainda.</div>'}</div>
       ${n ? `<div class="card-pad" style="border-top:1px solid var(--border)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div><b>Total estimado</b><small id="pd-sem" class="hint" style="display:block">${semPreco()}</small></div><b id="pd-total" style="font-size:18px">${brl(totalPedido())}</b></div>
         <button class="btn primary block" id="pd-chegou" type="button">${ic("entrada", 18)} Pedido chegou: dar entrada</button>
         <button class="btn ghost block" id="pd-limpar" type="button" style="margin-top:8px">${ic("lixo", 17)} Limpar pedido</button></div>` : ""}
@@ -1033,7 +1045,7 @@ PAGINAS.saida = el => {
       </form></div>
     </div>
     <div class="card carrinho"><div class="card-head"><h2>Peças desta saída</h2><small>${V.itens.length} item(ns)</small></div>
-      <div class="lista">${V.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(i.peca_nome)}</b><small>${qt(i.quantidade)} × ${brl(i.preco_unit)}</small></div><div class="li-side"><b>${brl(i.quantidade * i.preco_unit)}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Adicione as peças ao lado.</div>'}</div>
+      <div class="lista">${V.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(i.peca_nome)}</b><small>${qt(i.quantidade)} × ${brl(i.preco_unit)}</small></div><div class="li-side"><b>${brl(i.quantidade * i.preco_unit)}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Nenhuma peça ainda.</div>'}</div>
       <div class="card-pad form" style="border-top:1px solid var(--border)">
         <div class="row2"><div class="field"><label>Mão de obra (R$)</label><input class="input" data-k="mao_de_obra" inputmode="decimal" placeholder="0,00"></div>
           <div class="field"><label>Desconto (R$)</label><input class="input" data-k="desconto" inputmode="decimal" placeholder="0,00"></div></div>
@@ -1115,7 +1127,7 @@ function detalheVenda(v) {
   const c = S.clientes.find(x => x.id === v.cliente_id);
   const zap = c && c.telefone ? linkZap(c.telefone, textoVenda(v)) : "";
   abrirModal(`Venda nº ${v.numero}`, `<p style="margin:0 0 12px"><b>${esc(v.cliente_nome)}</b>${c && c.moto ? " · " + esc(c.moto) : ""}<br><span class="muted">${fmtData(v.data)} · ${esc(v.forma_pagamento)}${v.usuario ? " · lançado por " + esc(String(v.usuario).split("@")[0]) : ""}</span>${v.cancelada ? ' <span class="pill gray">Cancelada</span>' : ""}</p>
-    <div class="card"><table class="tab"><thead><tr><th>Peça</th><th class="n">Qtd</th><th class="n">Unit.</th><th class="n">Total</th></tr></thead><tbody>
+    <div class="card"><table class="tab tab-venda"><thead><tr><th>Peça</th><th class="n">Qtd</th><th class="n">Unit.</th><th class="n">Total</th></tr></thead><tbody>
     ${(v.itens || []).map(i => `<tr><td>${esc(i.peca_nome)}</td><td class="n">${qt(i.quantidade)}</td><td class="n">${brl(i.preco_unit)}</td><td class="n">${brl(i.quantidade * i.preco_unit)}</td></tr>`).join("")}
     ${v.mao_de_obra ? `<tr><td colspan="3">Mão de obra</td><td class="n">${brl(v.mao_de_obra)}</td></tr>` : ""}${v.desconto ? `<tr><td colspan="3">Desconto</td><td class="n">−${brl(v.desconto)}</td></tr>` : ""}
     </tbody><tfoot><tr><td colspan="3">Total</td><td class="n">${brl(totalVenda(v))}</td></tr></tfoot></table></div>
@@ -1153,7 +1165,7 @@ PAGINAS.procuradas = el => {
     <div class="card"><div class="card-head" style="flex-wrap:wrap"><div class="chips">${[["pendente", "Pendentes"], ["comprada", "Compradas"], ["descartada", "Descartadas"], ["todas", "Todas"]].map(([k, n]) => `<button class="chip" data-f="${k}" aria-pressed="${UI.procFiltro === k}" type="button">${n} (${conta(k)})</button>`).join("")}</div></div>
       <div class="lista">${lista.map(p => `<div class="li" style="flex-wrap:wrap"><span class="ico pro">${p.vezes}×</span><div class="li-main"><b>${esc(p.descricao)}${p.aplicacao ? ` <span class="muted" style="font-weight:600">· ${esc(p.aplicacao)}</span>` : ""}</b>
         <small>${qt(p.quantidade)} un · ${esc([p.cliente, p.telefone].filter(Boolean).join(" ") || "sem cliente")} · ${fmtData(p.data)}${p.ultima_procura !== p.data ? " a " + fmtData(p.ultima_procura) : ""}</small>${p.observacao ? `<small>${esc(p.observacao)}</small>` : ""}</div>
-        <div class="li-side" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${p.status === "pendente"
+        <div class="li-side li-acoes" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${p.status === "pendente"
           ? `<button class="btn sm green" data-comprou="${p.id}" type="button">Chegou · dar entrada</button><button class="btn sm" data-desc="${p.id}" type="button">Descartar</button>`
           : `<span class="pill ${p.status === "comprada" ? "green" : "gray"}">${p.status === "comprada" ? "Comprada" : "Descartada"}</span>${p.telefone && p.status === "comprada" ? `<a class="btn sm green" target="_blank" rel="noopener" href="${esc(linkZap(p.telefone, `Olá${p.cliente ? " " + p.cliente : ""}! Aqui é da JJ Motos. A peça que você procurou (${p.descricao}) já chegou.`))}">${ic("zap", 15)} Avisar</a>` : ""}<button class="btn sm" data-volta="${p.id}" type="button">Voltar p/ pendente</button>`}
           <button class="btn sm ghost" data-exc="${p.id}" type="button" aria-label="Excluir">${ic("lixo", 15)}</button></div></div>`).join("") || '<div class="vazio">Nada por aqui.</div>'}</div></div>
@@ -1501,11 +1513,14 @@ function celula(v, tipo) {
     default: return esc(v);
   }
 }
+// no celular cada linha vira um cartão: a coluna principal é o título e as outras levam o próprio nome (data-l)
 function htmlTabela(t) {
   const n = tp => ["q", "r", "p"].includes(tp);
-  return `${t.titulo ? `<div class="card-head"><h2>${esc(t.titulo)}</h2><small>${t.linhas.length} linha(s)</small></div>` : ""}<div class="tabela-wrap"><table class="tab"><thead><tr>${t.cols.map(([c, tp]) => `<th class="${n(tp) ? "n" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>
-    ${t.linhas.map(l => { const subt = l[5] === "*"; return `<tr${subt ? ' style="background:var(--surface-2);font-weight:700"' : ""}>${t.cols.map(([, tp], i) => `<td class="${n(tp) ? "n" : ""}">${subt && i === 4 ? brl(l[4]) : subt && i === 2 ? esc(l[2]) : subt ? "" : celula(l[i], tp)}</td>`).join("")}</tr>`; }).join("") || `<tr><td colspan="${t.cols.length}" class="vazio">Nada para mostrar.</td></tr>`}
-    </tbody>${t.rodape && t.linhas.length ? `<tfoot><tr>${t.rodape.map((v, i) => `<td class="${n(t.cols[i][1]) ? "n" : ""}">${typeof v === "number" ? celula(v, t.cols[i][1]) : esc(v)}</td>`).join("")}</tr></tfoot>` : ""}</table></div>`;
+  const tit = Math.max(0, t.cols.findIndex(([c]) => c === "Peça"));
+  const td = (i, html, rotulo = true) => `<td class="${n(t.cols[i][1]) ? "n" : ""}${i === tit ? " tit" : ""}${t.cols[i][0] === "Peças compradas" ? " larga" : ""}"${rotulo && i !== tit ? ` data-l="${esc(t.cols[i][0])}"` : ""}>${html}</td>`;
+  return `${t.titulo ? `<div class="card-head"><h2>${esc(t.titulo)}</h2><small>${t.linhas.length} linha(s)</small></div>` : ""}<div class="tabela-wrap"><table class="tab cartoes"><thead><tr>${t.cols.map(([c, tp]) => `<th class="${n(tp) ? "n" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>
+    ${t.linhas.map(l => { const subt = l[5] === "*"; return `<tr${subt ? ' style="background:var(--surface-2);font-weight:700"' : ""}>${t.cols.map(([, tp], i) => td(i, subt && i === 4 ? brl(l[4]) : subt && i === 2 ? esc(l[2]) : subt ? "" : celula(l[i], tp), !subt)).join("")}</tr>`; }).join("") || `<tr><td colspan="${t.cols.length}" class="vazio">Nada para mostrar.</td></tr>`}
+    </tbody>${t.rodape && t.linhas.length ? `<tfoot><tr>${t.rodape.map((v, i) => td(i, typeof v === "number" ? celula(v, t.cols[i][1]) : esc(v))).join("")}</tr></tfoot>` : ""}</table></div>`;
 }
 // PDF de verdade (arquivo), com jsPDF carregado só quando pedir
 const carregarScript = src => new Promise((ok, erro) => {
