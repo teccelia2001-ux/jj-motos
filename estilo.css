@@ -450,7 +450,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .acoes .btn { white-space: normal; }
   .toast { width: max-content; }
 }
-@media screen and (max-width: 899px) {
+@media screen and (max-width: 1023px) {
   .rel-menu { grid-template-columns: 1fr 1fr; gap: 8px; }
   .rel-op { padding: 10px 12px; gap: 9px; align-items: center; }
   .rel-op small { display: none; }
@@ -471,7 +471,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .cartoes tfoot tr { background: var(--surface-2); border-top: 2px solid var(--border-strong); border-bottom: 0; }
   .cartoes tfoot td { background: none; border: 0; }
 }
-@media screen and (min-width: 600px) and (max-width: 899px) {
+@media screen and (min-width: 600px) and (max-width: 1023px) {
   .rel-menu, .rel-resumo, .cartoes tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media screen and (max-width: 480px) {
@@ -482,4 +482,37 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   #modal .kpi { padding: 10px; }
   #modal .kpi strong { font-size: 16px; }
   #modal .kpi span, #modal .kpi small { overflow-wrap: anywhere; letter-spacing: 0; }
+}
+
+/* ---------- Tablet deitado ----------
+   Usa o layout do computador (menu do lado), mas com pouca largura: os nomes
+   quebram a linha e a tabela do relatório se aperta para caber. */
+@media screen and (min-width: 900px) and (max-width: 1199px) {
+  .page { padding-left: 20px; padding-right: 20px; }
+  .page-head { margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; }
+}
+@media screen and (min-width: 900px) and (max-width: 1366px) {
+  .kpi { min-width: 0; padding: 12px; }
+  .kpi strong { font-size: 19px; overflow-wrap: anywhere; }
+  .li-main b, .li-main small { white-space: normal; overflow-wrap: anywhere; }
+  .li-main small { line-height: 1.35; }
+  .li-side { max-width: 46%; }
+  .li-side small { white-space: normal; }
+  .li-side.li-acoes { flex: 1 1 100%; max-width: none; }
+}
+@media screen and (min-width: 1024px) and (max-width: 1199px) {
+  .cartoes { font-size: 12.5px; }
+  .cartoes th { white-space: normal; font-size: 10px; letter-spacing: 0; vertical-align: bottom; }
+  .cartoes th, .cartoes td { padding: 9px 5px; }
+  .cartoes th:first-child, .cartoes td:first-child { padding-left: 14px; }
+  .cartoes th:last-child, .cartoes td:last-child { padding-right: 14px; }
+}
+/* tela de toque larga (tablet): campo sem zoom e botões do tamanho do dedo */
+@media screen and (min-width: 900px) and (pointer: coarse) {
+  html, body { touch-action: pan-x pan-y; }
+  .input, .input.ct-q { font-size: 16px; }
+  .input.grande { font-size: 18px; }
+  .btn.sm, .versao .btn { min-height: 38px; }
+  .chip { min-height: 40px; }
+  .icon-btn { width: 44px; height: 44px; }
 }
