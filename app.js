@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 15;
+const VERSAO_APP = 16;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -713,8 +713,8 @@ function enviarPedido() {
     .finally(() => { pedidoPendente--; });
   return filaPedido;
 }
-const detalheItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? [p.marca, p.aplicacao].filter(Boolean).join(" · ") : (i.detalhe || ""); };
-const marcaItem = i => ((i.peca_id && pecaPorId(i.peca_id)) || {}).marca || "";
+const detalheItem = i => [marcaItem(i), motoItem(i)].filter(Boolean).join(" · ");
+const marcaItem = i => i.marca ?? (((i.peca_id && pecaPorId(i.peca_id)) || {}).marca || "");   // a marca escrita no pedido vale mais que a do cadastro
 const motoItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? p.aplicacao || "" : (i.detalhe || ""); };
 const nomeItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? p.nome : i.nome; };
 const semPreco = () => { const n = PED.itens.filter(i => !(num(i.custo) > 0)).length; return n ? `${n} peça(s) sem preço` : ""; };
@@ -771,7 +771,7 @@ function enviarCotacao() {
 }
 const itensCotados = () => COT.itens.filter(i => num(i.quantidade) > 0);
 function textoCotacao() {
-  const l = itensCotados().map(i => { const d = detalheItem(i); return `${qt(num(i.quantidade))} × ${nomeItem(i)}${d ? " (" + d + ")" : ""}`; });
+  const l = itensCotados().map(i => { const d = motoItem(i); return `${qt(num(i.quantidade))} × ${nomeItem(i)}${d ? " (" + d + ")" : ""}`; });
   return `*Cotação de preços - JJ Motos*\nData: ${fmtData(hoje())}\n\nFavor informar o preço de:\n${l.join("\n")}${COT.observacao ? "\n\nObs.: " + COT.observacao : ""}`;
 }
 const abasPedido = () => `<div class="chips" style="margin-bottom:12px">${[["cotacao", "Cotação", COT.itens.length], ["pedido", "Pedido", PED.itens.length]].map(([k, nn, q]) => `<button class="chip" data-aba="${k}" aria-pressed="${UI.pedidoAba === k}" type="button">${nn}${q ? ` (${q})` : ""}</button>`).join("")}</div>`;
@@ -782,7 +782,7 @@ function telaCotacao(el) {
     `<button class="btn" id="ct-xls" type="button">${ic("excel", 17)} Baixar Excel</button><button class="btn" id="ct-pdf" type="button">${ic("pdf", 17)} Baixar PDF</button><button class="btn" id="ct-zap" type="button">${ic("zap", 17)} WhatsApp</button>`) + abasPedido() + `
   <div class="form-cols">
     <div class="card"><div class="card-pad"><div class="form">
-        <div class="field"><label for="ct-busca">Escolha as peças</label><input class="input maiusc" id="ct-busca" autocomplete="off" autocapitalize="characters" placeholder="Digite nome, marca ou moto" value="${esc(UI.cotBusca)}"></div>
+        <div class="field"><label for="ct-busca">Escolha as peças</label><input class="input maiusc" id="ct-busca" autocomplete="off" autocapitalize="characters" placeholder="Digite nome ou moto" value="${esc(UI.cotBusca)}"></div>
         <button class="btn" id="ct-repor" type="button" ${repor.length ? "" : "disabled"}>${ic("caixa", 17)} Marcar peças para repor (${repor.length})</button>
       </div></div>
       <div class="lista ct-lista" id="ct-pecas"></div></div>
@@ -806,7 +806,7 @@ function telaCotacao(el) {
     el.querySelector("#ct-limpar").disabled = !cotTemAlgo();
   };
   const desenharItens = () => {
-    caixa.innerHTML = COT.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(detalheItem(i) || (i.peca_id ? "—" : "não cadastrada"))}</small></div>
+    caixa.innerHTML = COT.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(motoItem(i) || (i.peca_id ? "—" : "não cadastrada"))}</small></div>
       <input class="input ct-q" data-iq="${k}" inputmode="decimal" value="${esc(i.quantidade)}" placeholder="Qtd" aria-label="Quantidade de ${esc(nomeItem(i))}"><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar ${esc(nomeItem(i))}">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Marque as peças na lista.</div>';
     caixa.querySelectorAll("[data-iq]").forEach(inp => inp.addEventListener("input", () => {
       const i = COT.itens[+inp.dataset.iq]; i.quantidade = inp.value;
@@ -825,7 +825,7 @@ function telaCotacao(el) {
   };
   const desenharPecas = () => {
     const t = UI.cotBusca.trim().toUpperCase(), pos = lista.scrollTop;
-    lista.innerHTML = buscarPecas(t, Infinity).map(p => { const i = daPeca(p.id); return `<label class="li ct-li"><input type="checkbox" data-ck="${p.id}" ${i ? "checked" : ""}><div class="li-main"><b>${esc(p.nome)}</b><small>${esc([p.marca, p.aplicacao].filter(Boolean).join(" · ") || "—")} · estoque ${qt(p.estoque)}</small></div>
+    lista.innerHTML = buscarPecas(t, Infinity).map(p => { const i = daPeca(p.id); return `<label class="li ct-li"><input type="checkbox" data-ck="${p.id}" ${i ? "checked" : ""}><div class="li-main"><b>${esc(p.nome)}</b><small>${esc(p.aplicacao || "—")} · estoque ${qt(p.estoque)}</small></div>
       <input class="input ct-q" data-cq="${p.id}" inputmode="decimal" value="${esc(i ? i.quantidade : "")}" placeholder="Qtd" aria-label="Quantidade de ${esc(p.nome)}"></label>`; }).join("")
       + (t ? `<button class="li" id="ct-novo" type="button"><span class="ico ent">+</span><div class="li-main"><b>Pôr “${esc(t)}” na cotação</b><small>peça não cadastrada</small></div></button>` : "")
       || '<div class="vazio">Nenhuma peça cadastrada ainda.</div>';
@@ -871,7 +871,7 @@ function telaCotacao(el) {
     try {
       await baixarPDF({ titulo: "Cotação de preços", sub: "Favor preencher o preço de cada peça." + (COT.observacao ? " " + COT.observacao : ""),
         resumo: [["Data", fmtData(hoje())], ["Itens", String(l.length)]],
-        tabelas: [{ cols: [["Peça"], ["Marca"], ["Modelo da moto"], ["Qtd", "q"], ["Preço un. (R$)"], ["Total (R$)"]], linhas: l.map(i => [nomeItem(i), marcaItem(i), motoItem(i), num(i.quantidade), "", ""]) }] });
+        tabelas: [{ cols: [["Peça"], ["Modelo da moto"], ["Qtd", "q"], ["Preço un. (R$)"], ["Total (R$)"]], linhas: l.map(i => [nomeItem(i), motoItem(i), num(i.quantidade), "", ""]) }] });
     } catch (e) { toast("Não consegui gerar o PDF: " + (e.message || e), true); }
     b.disabled = false;
   };
@@ -888,7 +888,7 @@ function telaCotacao(el) {
       else PED.itens.push({ peca_id: i.peca_id, nome: i.nome, detalhe: i.detalhe || "", quantidade: i.quantidade, custo: "" });
     }
     salvarPedido(); UI.pedidoAba = "pedido"; render(); window.scrollTo(0, 0);
-    toast(`${l.length} peça(s) no pedido. Agora ponha os preços.` + (outras ? ` O pedido já tinha mais ${outras} peça(s), que continuam nele.` : ""), false, 6000);
+    toast(`${l.length} peça(s) no pedido. Agora confira a marca e ponha os preços.` + (outras ? ` O pedido já tinha mais ${outras} peça(s), que continuam nele.` : ""), false, 6000);
     const v = [...document.querySelectorAll("#pagina [data-c]")].find(x => !x.value); if (v) v.focus();
   };
 }
@@ -904,7 +904,7 @@ PAGINAS.pedido = el => {
     <div class="stack">
       <div class="card card-pad"><div class="form">
         <div class="field"><label>Fornecedor</label><input class="input maiusc" id="pd-forn" list="dl-forn" autocapitalize="characters" placeholder="ex.: JC DISTRIBUIDORA" value="${esc(PED.fornecedor)}"></div>
-        <datalist id="dl-forn">${forn.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
+        <datalist id="dl-forn">${forn.map(f => `<option value="${esc(f)}">`).join("")}</datalist>${listaMarcas()}
         <div class="field"><label>Observação</label><input class="input" id="pd-obs" placeholder="prazo, forma de pagamento…" value="${esc(PED.observacao)}"></div>
       </div></div>
       <div class="card card-pad"><div class="form">
@@ -918,7 +918,8 @@ PAGINAS.pedido = el => {
     </div>
     <div class="card carrinho"><div class="card-head"><h2>Itens do pedido</h2><small>${n} item(ns)</small></div>
       ${pedidoNoBanco ? "" : `<div class="erro" style="margin:10px 14px">Este pedido está guardado só neste aparelho: falta rodar no Supabase o arquivo supabase/06-pedidos.sql.</div>`}
-      <div class="lista">${PED.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(detalheItem(i) || "—")}${i.peca_id && pecaPorId(i.peca_id) ? ` · estoque ${qt(pecaPorId(i.peca_id).estoque)}` : " · não cadastrada"}</small>
+      <div class="lista">${PED.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(motoItem(i) || "—")}${i.peca_id && pecaPorId(i.peca_id) ? ` · estoque ${qt(pecaPorId(i.peca_id).estoque)}` : " · não cadastrada"}</small>
+          <input class="input maiusc" data-m="${k}" list="dl-marca" autocapitalize="characters" style="margin-top:6px" value="${esc(marcaItem(i))}" aria-label="Marca" placeholder="Marca">
           <div class="row2" style="margin-top:6px"><input class="input" data-q="${k}" inputmode="decimal" value="${esc(i.quantidade)}" aria-label="Quantidade" placeholder="Qtd"><input class="input" data-c="${k}" inputmode="decimal" value="${esc(i.custo)}" aria-label="Custo unitário" placeholder="Custo un. R$"></div></div>
         <div class="li-side"><b data-sub="${k}">${brl(num(i.quantidade) * num(i.custo))}</b></div><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Adicione as peças ao lado.</div>'}</div>
       ${n ? `<div class="card-pad" style="border-top:1px solid var(--border)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div><b>Total estimado</b><small id="pd-sem" class="hint" style="display:block">${semPreco()}</small></div><b id="pd-total" style="font-size:18px">${brl(totalPedido())}</b></div>
@@ -950,6 +951,7 @@ PAGINAS.pedido = el => {
   };
   const atualizaTotal = k => { const i = PED.itens[k]; el.querySelector(`[data-sub="${k}"]`).textContent = brl(num(i.quantidade) * num(i.custo)); el.querySelector("#pd-total").textContent = brl(totalPedido()); el.querySelector("#pd-sem").textContent = semPreco(); salvarPedido(); };
   el.querySelectorAll("[data-q]").forEach(inp => inp.addEventListener("input", () => { PED.itens[+inp.dataset.q].quantidade = inp.value; atualizaTotal(+inp.dataset.q); }));
+  el.querySelectorAll("[data-m]").forEach(inp => inp.addEventListener("input", () => { PED.itens[+inp.dataset.m].marca = inp.value.toUpperCase(); salvarPedido(); }));
   el.querySelectorAll("[data-c]").forEach(inp => inp.addEventListener("input", () => { PED.itens[+inp.dataset.c].custo = inp.value; atualizaTotal(+inp.dataset.c); }));
   el.querySelectorAll("[data-tira]").forEach(b => b.onclick = () => { PED.itens.splice(+b.dataset.tira, 1); salvarPedido(); render(); });
   if (!n) return;
@@ -975,14 +977,17 @@ PAGINAS.pedido = el => {
     if (!ok.length) return toast("Nenhum item cadastrado com quantidade para dar entrada. Cadastre a peça em Entrada de peças.", true, 6000);
     const txt = `Dar entrada de <b>${ok.length} peça(s)</b>${PED.fornecedor ? ` do fornecedor <b>${esc(PED.fornecedor)}</b>` : ""}, com a quantidade e o custo do pedido?`
       + (fora.length ? `<br><br>Ficam no pedido, sem entrada (não cadastradas ou sem quantidade): ${fora.map(i => esc(nomeItem(i))).join(", ")}.` : "");
+    const marcaNova = i => { const m = String(i.marca || "").trim(); return m && m !== (pecaPorId(i.peca_id).marca || "") ? m : ""; };
+    const trocas = ok.filter(marcaNova).map(i => `${esc(nomeItem(i))}: ${esc(pecaPorId(i.peca_id).marca || "sem marca")} → ${esc(marcaNova(i))}`).join(", ");
     const sem = ok.filter(i => !(num(i.custo) > 0)).length;
-    if (!(await confirmar("Pedido chegou", txt + (sem ? `<br><br><b>${sem} peça(s) sem preço</b> entram com o custo que já está no cadastro.` : ""), "Dar entrada"))) return;
+    if (!(await confirmar("Pedido chegou", txt + (sem ? `<br><br><b>${sem} peça(s) sem preço</b> entram com o custo que já está no cadastro.` : "") + (trocas ? `<br><br><b>A marca muda no cadastro:</b> ${trocas}.` : ""), "Dar entrada"))) return;
     if (pedidoNoBanco) await salvarPedido(true);   // termina de guardar o que acabou de ser digitado
     const fornecedor = PED.fornecedor.trim() || null;
     const gravou = await gravarE(async () => {
       for (const i of ok) { const p = pecaPorId(i.peca_id);
         await B.inserir("movimentos", { peca_id: p.id, peca_nome: p.nome, tipo: "entrada", quantidade: num(i.quantidade), custo_unit: num(i.custo) || p.custo || 0,
-          fornecedor, observacao: "Pedido de compra", data: hoje() }); }
+          fornecedor, observacao: "Pedido de compra", data: hoje() });
+        const m = marcaNova(i); if (m) await B.atualizar("pecas", p.id, { marca: m, atualizado_em: new Date().toISOString() }); }
     }, `Entrada de ${ok.length} peça(s) feita.`);
     if (!gravou) return;
     for (const i of ok) {   // procurada que chegou vira comprada
@@ -1573,10 +1578,10 @@ function baixarArquivo(blob, nome) {
 async function baixarExcelCotacao(itens, observacao) {
   await carregarScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
   const wb = new window.ExcelJS.Workbook(); wb.creator = "JJ Motos"; wb.calcProperties.fullCalcOnLoad = true;
-  const TOPO = 8, ult = TOPO + itens.length, fim = ult + 1;
+  const TOPO = 9, ult = TOPO + itens.length, fim = ult + 1;
   const ws = wb.addWorksheet("Cotação", { views: [{ state: "frozen", ySplit: TOPO, showGridLines: false }],
     pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${TOPO}:${TOPO}`, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
-  ws.columns = [{ width: 34 }, { width: 18 }, { width: 38 }, { width: 8 }, { width: 15 }, { width: 16 }];
+  ws.columns = [{ width: 40 }, { width: 44 }, { width: 8 }, { width: 15 }, { width: 16 }];
   try { ws.addImage(wb.addImage({ base64: await logoJpeg(), extension: "jpeg" }), { tl: { col: 0.1, row: 0.2 }, ext: { width: 126, height: 84 } }); } catch {}
   const cor = c => ({ type: "pattern", pattern: "solid", fgColor: { argb: c } }), fio = { style: "thin", color: { argb: "FFCBD5E1" } }, borda = { top: fio, left: fio, bottom: fio, right: fio };
   const texto = (cel, v, fonte) => { const c = ws.getCell(cel); c.value = v; c.font = Object.assign({ name: "Arial", size: 10 }, fonte); return c; };
@@ -1584,27 +1589,27 @@ async function baixarExcelCotacao(itens, observacao) {
   texto("B2", "Data: " + fmtData(hoje()));
   texto("B3", "Preencha só a coluna amarela. O total é calculado sozinho.", { color: { argb: "FF475569" } });
   texto("B4", "Fornecedor:", { bold: true });
-  ws.mergeCells("C4:F4"); const forn = ws.getCell("C4"); forn.fill = cor("FFFFF9C4"); forn.border = borda; forn.font = { name: "Arial", size: 10 };
-  if (observacao) { ws.mergeCells("A6:F6"); texto("A6", "Obs.: " + observacao).alignment = { wrapText: true, vertical: "top" }; ws.getRow(6).height = 15 * Math.ceil(observacao.length / 110 + .2); }
-  ["Peça", "Marca", "Modelo da moto", "Qtd", "Preço un. (R$)", "Total (R$)"].forEach((t, i) => {
+  ws.mergeCells("B5:E5"); const forn = ws.getCell("B5"); forn.fill = cor("FFFFF9C4"); forn.border = borda; forn.font = { name: "Arial", size: 10 };
+  if (observacao) { ws.mergeCells("A7:E7"); texto("A7", "Obs.: " + observacao).alignment = { wrapText: true, vertical: "top" }; ws.getRow(7).height = 15 * Math.ceil(observacao.length / 110 + .2); }
+  ["Peça", "Modelo da moto", "Qtd", "Preço un. (R$)", "Total (R$)"].forEach((t, i) => {
     const c = ws.getCell(TOPO, i + 1); c.value = t; c.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } }; c.fill = cor("FFB91C1C"); c.border = borda;
-    c.alignment = { horizontal: i > 2 ? "center" : "left", vertical: "middle" };
+    c.alignment = { horizontal: i > 1 ? "center" : "left", vertical: "middle" };
   });
   ws.getRow(TOPO).height = 20;
   itens.forEach((i, k) => {
     const n = TOPO + 1 + k;
-    [nomeItem(i), marcaItem(i), motoItem(i), num(i.quantidade), null, { formula: `IF(E${n}="","",D${n}*E${n})`, result: "" }].forEach((v, c) => {
+    [nomeItem(i), motoItem(i), num(i.quantidade), null, { formula: `IF(D${n}="","",C${n}*D${n})`, result: "" }].forEach((v, c) => {
       const cel = ws.getCell(n, c + 1); cel.value = v; cel.font = { name: "Arial", size: 10 }; cel.border = borda;
-      cel.alignment = { vertical: "middle", horizontal: c === 3 ? "center" : c > 3 ? "right" : "left", wrapText: c < 3 };
-      if (c > 3) cel.numFmt = "#,##0.00";
+      cel.alignment = { vertical: "middle", horizontal: c === 2 ? "center" : c > 2 ? "right" : "left", wrapText: c < 2 };
+      if (c > 2) cel.numFmt = "#,##0.00";
     });
-    const p = ws.getCell(n, 5); p.fill = cor("FFFFF9C4");
+    const p = ws.getCell(n, 4); p.fill = cor("FFFFF9C4");
     p.dataValidation = { type: "decimal", operator: "greaterThanOrEqual", formulae: [0], allowBlank: true, showErrorMessage: true, errorTitle: "Preço", error: "Digite só o número, por exemplo 12,50." };
   });
-  ws.mergeCells(`A${fim}:E${fim}`);
-  for (let c = 1; c <= 6; c++) { ws.getCell(fim, c).border = borda; ws.getCell(fim, c).fill = cor("FFF1F5F9"); }
+  ws.mergeCells(`A${fim}:D${fim}`);
+  for (let c = 1; c <= 5; c++) { ws.getCell(fim, c).border = borda; ws.getCell(fim, c).fill = cor("FFF1F5F9"); }
   texto(`A${fim}`, "Total da cotação", { bold: true }).alignment = { horizontal: "right" };
-  const tot = texto(`F${fim}`, { formula: `SUM(F${TOPO + 1}:F${ult})`, result: 0 }, { bold: true }); tot.numFmt = "#,##0.00";
+  const tot = texto(`E${fim}`, { formula: `SUM(E${TOPO + 1}:E${ult})`, result: 0 }, { bold: true }); tot.numFmt = "#,##0.00";
   baixarArquivo(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `jj-motos-cotacao-de-precos-${hoje()}.xlsx`);
 }
 // Lê a cotação preenchida. Acha as colunas pelo título, então pode ter linha a mais, ordem trocada ou coluna movida.
@@ -1615,12 +1620,14 @@ async function lerExcelCotacao(arquivo) {
   catch { throw new Error("não consegui abrir esse arquivo. Escolha a planilha da cotação, no formato .xlsx."); }
   const val = c => { let v = c.value; if (v && typeof v === "object") v = v.richText ? v.richText.map(x => x.text).join("") : v.result ?? v.text ?? ""; return typeof v === "number" ? v : String(v ?? "").trim(); };
   for (const ws of wb.worksheets) {
-    let col = null, fornecedor = ""; const linhas = [];
-    ws.eachRow(row => {
+    let col = null, fornecedor = "", colForn = 0; const linhas = [];
+    ws.eachRow({ includeEmpty: true }, row => {
       const cels = []; row.eachCell({ includeEmpty: true }, (c, n) => { cels[n] = val(c); });
       if (!col) {
         const acha = t => cels.findIndex(x => x != null && norm(x).startsWith(t));
-        const f = acha("fornecedor"); if (f > 0) fornecedor = String(cels.slice(f + 1).find(x => x) || "").toUpperCase();
+        const f = acha("fornecedor");
+        if (colForn && !fornecedor) fornecedor = String(cels[colForn] || "").toUpperCase();
+        colForn = 0; if (f > 0) { fornecedor = String(cels.slice(f + 1).find(x => x) || "").toUpperCase(); colForn = f; }
         const c = { nome: acha("peca"), marca: acha("marca"), moto: acha("modelo"), qtd: acha("qtd"), preco: acha("preco") };
         if (c.nome > 0 && c.preco > 0) col = c;
         return;
@@ -1634,12 +1641,13 @@ async function lerExcelCotacao(arquivo) {
 }
 async function pedidoPeloExcel(arquivo) {
   const { fornecedor, linhas } = await lerExcelCotacao(arquivo);
-  // cada linha procura primeiro na cotação e depois no cadastro, por nome + marca + moto; sem achar, só pelo nome se ele for único
+  // cada linha procura primeiro na cotação e depois no cadastro, por nome + moto; sem achar, só pelo nome se ele for único
   const cand = [...COT.itens, ...ativas().filter(p => !COT.itens.some(i => i.peca_id === p.id)).map(p => ({ peca_id: p.id, nome: p.nome }))];
-  const usados = new Set(), chave = (...a) => a.map(norm).join("|");
+  const usados = new Set();
   const achar = l => {
     const livres = cand.filter(i => !usados.has(i)), so = livres.filter(i => norm(nomeItem(i)) === norm(l.nome));
-    return so.find(i => chave(marcaItem(i), motoItem(i)) === chave(l.marca, l.moto)) || (so.length === 1 ? so[0] : null);
+    const daMoto = so.filter(i => norm(motoItem(i)) === norm(l.moto));
+    return daMoto.find(i => norm(marcaItem(i)) === norm(l.marca)) || daMoto[0] || (so.length === 1 ? so[0] : null);
   };
   const com = [], sem = [], mudou = [], foraCad = [];
   for (const l of linhas) {
@@ -1648,7 +1656,7 @@ async function pedidoPeloExcel(arquivo) {
     const cotada = i && COT.itens.includes(i) ? num(i.quantidade) : 0, q = l.quantidade > 0 ? l.quantidade : cotada || 1;
     if (cotada && cotada !== q) mudou.push(`${l.nome}: ${qt(cotada)} → ${qt(q)}`);
     if (!i || !i.peca_id) foraCad.push(l.nome);
-    com.push({ peca_id: i ? i.peca_id : null, nome: i ? i.nome : l.nome.toUpperCase(), detalhe: i ? i.detalhe || "" : [l.marca, l.moto].filter(Boolean).join(" · "), quantidade: vNum(q), custo: vNum(l.preco) });
+    com.push({ peca_id: i ? i.peca_id : null, nome: i ? i.nome : l.nome.toUpperCase(), detalhe: i ? i.detalhe || "" : l.moto, quantidade: vNum(q), custo: vNum(l.preco) });
   }
   if (!com.length) return toast("Nenhuma peça da planilha tem preço. Confira se a coluna de preço foi preenchida e salva.", true, 7000);
   const total = r2(com.reduce((s, i) => s + num(i.quantidade) * num(i.custo), 0)), li = a => a.map(esc).join(", ");
@@ -1663,7 +1671,7 @@ async function pedidoPeloExcel(arquivo) {
   for (const i of com) { const ja = PED.itens.find(x => mesmoItem(i, x)); if (ja) Object.assign(ja, { quantidade: i.quantidade, custo: i.custo }); else PED.itens.push(i); }
   if (fornecedor) PED.fornecedor = fornecedor;
   salvarPedido(); UI.pedidoAba = "pedido"; render(); window.scrollTo(0, 0);
-  toast(`${com.length} peça(s) com preço no pedido.`);
+  toast(`${com.length} peça(s) com preço no pedido. Confira a marca.`);
 }
 function baixarCSV(r) {
   const cel = (v, tp) => {
