@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 18;
+const VERSAO_APP = 19;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -722,7 +722,7 @@ const nomeItem = i => { const p = i.peca_id && pecaPorId(i.peca_id); return p ? 
 const semPreco = () => { const n = PED.itens.filter(i => !(num(i.custo) > 0)).length; return n ? `${n} peça(s) sem preço` : ""; };
 const totalPedido = () => r2(PED.itens.reduce((s, i) => s + num(i.quantidade) * num(i.custo), 0));
 function addPedido(item) {
-  const ja = PED.itens.find(x => (item.peca_id ? x.peca_id === item.peca_id : !x.peca_id && norm(x.nome) === norm(item.nome)));
+  const ja = PED.itens.find(x => mesmoItem(item, x));
   if (ja) { ja.quantidade = vNum(num(ja.quantidade) + num(item.quantidade)) || "1"; return false; }
   PED.itens.push(item); return true;
 }
@@ -738,7 +738,9 @@ const cotVazia = () => ({ id: null, observacao: "", itens: [] });
 let COT = cotVazia();
 let cotNoBanco = true, timerCot = null, cotPendente = 0, filaCot = Promise.resolve();
 const cotTemAlgo = () => COT.itens.length || COT.observacao.trim();
-const mesmoItem = (a, b) => (a.peca_id ? b.peca_id === a.peca_id : !b.peca_id && norm(b.nome) === norm(a.nome));
+// peça sem cadastro: mesmo nome e mesma moto (moto em branco combina com qualquer uma)
+const mesmaMoto = (a, b) => !norm(a.detalhe) || !norm(b.detalhe) || norm(a.detalhe) === norm(b.detalhe);
+const mesmoItem = (a, b) => (a.peca_id ? b.peca_id === a.peca_id : !b.peca_id && norm(b.nome) === norm(a.nome) && mesmaMoto(a, b));
 function cotacaoDoBanco() {
   if (timerCot || cotPendente) return;             // ainda tem alteração indo para o banco
   const a = S.pedidos.filter(p => p.status === "cotacao").sort((x, y) => String(y.atualizado_em).localeCompare(String(x.atualizado_em)))[0];
@@ -809,13 +811,14 @@ function telaCotacao(el) {
     el.querySelector("#ct-limpar").disabled = !cotTemAlgo();
   };
   const desenharItens = () => {
-    caixa.innerHTML = COT.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b><small>${esc(motoItem(i) || (i.peca_id ? "—" : "não cadastrada"))}</small></div>
+    caixa.innerHTML = COT.itens.map((i, k) => `<div class="li"><div class="li-main"><b>${esc(nomeItem(i))}</b>${i.peca_id ? `<small>${esc(motoItem(i) || "—")}</small>` : `<small>não cadastrada</small><input class="input maiusc ct-moto" data-im="${k}" autocapitalize="characters" autocomplete="off" maxlength="120" value="${esc(i.detalhe || "")}" placeholder="Modelo da moto" aria-label="Modelo da moto de ${esc(i.nome)}">`}</div>
       <input class="input ct-q" data-iq="${k}" inputmode="decimal" value="${esc(i.quantidade)}" placeholder="Qtd" aria-label="Quantidade de ${esc(nomeItem(i))}"><button class="icon-btn" data-tira="${k}" type="button" aria-label="Tirar ${esc(nomeItem(i))}">${ic("lixo", 17)}</button></div>`).join("") || '<div class="vazio">Marque as peças na lista.</div>';
     caixa.querySelectorAll("[data-iq]").forEach(inp => inp.addEventListener("input", () => {
       const i = COT.itens[+inp.dataset.iq]; i.quantidade = inp.value;
       const q = i.peca_id && lista.querySelector(`[data-cq="${i.peca_id}"]`); if (q) q.value = inp.value;
       contagem(); salvarCotacao();
     }));
+    caixa.querySelectorAll("[data-im]").forEach(inp => inp.addEventListener("input", () => { COT.itens[+inp.dataset.im].detalhe = inp.value.trim().toUpperCase(); salvarCotacao(); }));
     caixa.querySelectorAll("[data-tira]").forEach(b => b.onclick = () => { COT.itens.splice(+b.dataset.tira, 1); salvarCotacao(); desenharItens(); desenharPecas(); });
     contagem();
   };
@@ -828,7 +831,7 @@ function telaCotacao(el) {
   };
   // cadastra a peça e já põe na cotação; se ela estava lá sem cadastro, só liga uma na outra
   const cadastrar = nome => formPeca(null, { nome, aplicacao: (COT.itens.find(i => !i.peca_id && nome && norm(i.nome) === norm(nome)) || {}).detalhe || "" }, (p, quantidade) => {
-    const solta = COT.itens.find(i => !i.peca_id && norm(i.nome) === norm(p.nome));
+    const solta = COT.itens.find(i => mesmoItem({ nome: p.nome, detalhe: p.aplicacao }, i));
     if (solta) Object.assign(solta, { peca_id: p.id, nome: p.nome, quantidade });
     else COT.itens.push({ peca_id: p.id, nome: p.nome, quantidade });
     UI.cotBusca = ""; salvarCotacao(true); render(); toast(`${p.nome} cadastrada e na cotação.`);
@@ -850,9 +853,24 @@ function telaCotacao(el) {
     const cad = lista.querySelector("#ct-cad"); if (cad) cad.onclick = () => cadastrar(t);
     const novo = lista.querySelector("#ct-novo");
     if (novo) novo.onclick = () => {
-      const item = { peca_id: null, nome: t, detalhe: "", quantidade: "1" };
-      if (!COT.itens.some(x => mesmoItem(item, x))) COT.itens.push(item);
-      UI.cotBusca = ""; el.querySelector("#ct-busca").value = ""; salvarCotacao(); desenharItens(); desenharPecas();
+      abrirModal("Peça só para cotação", `<form class="form" id="f-solta">
+        <div class="field"><label>Nome da peça *</label><input class="input maiusc" name="nome" required maxlength="120" autocapitalize="characters" value="${esc(t)}"></div>
+        <div class="field"><label>Modelo da moto</label><input class="input maiusc" name="moto" maxlength="120" autocapitalize="characters" autocomplete="off" placeholder="ex.: BIZ 125"></div>
+        <div class="field"><label>Quantidade *</label><input class="input" name="q" required inputmode="decimal" value="1"></div>
+        <p class="hint" style="margin:0">A peça entra só na cotação, sem ir para o cadastro.</p>
+        <div class="acoes"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="submit">Pôr na cotação</button></div></form>`, c => {
+        const f = c.querySelector("#f-solta"); f.moto.focus();
+        f.onsubmit = e => {
+          e.preventDefault();
+          const item = { peca_id: null, nome: f.nome.value.trim().toUpperCase(), detalhe: f.moto.value.trim().toUpperCase(), quantidade: f.q.value.trim() };
+          if (!item.nome) return;
+          if (!(num(item.quantidade) > 0)) return toast("Informe a quantidade.", true);
+          const ja = COT.itens.find(x => mesmoItem(item, x));
+          if (ja) Object.assign(ja, { quantidade: item.quantidade, detalhe: item.detalhe || ja.detalhe }); else COT.itens.push(item);
+          UI.cotBusca = ""; el.querySelector("#ct-busca").value = ""; fecharModal(); salvarCotacao(); desenharItens(); desenharPecas();
+          toast(ja ? `${item.nome} já estava na cotação: atualizei.` : `${item.nome} na cotação.`);
+        };
+      });
     };
   };
   desenharPecas(); desenharItens();
@@ -896,7 +914,7 @@ function telaCotacao(el) {
     const l = itensCotados(), outras = PED.itens.filter(x => !l.some(i => mesmoItem(i, x))).length;
     for (const i of l) {
       const ja = PED.itens.find(x => mesmoItem(i, x));
-      if (ja) ja.quantidade = i.quantidade;
+      if (ja) { ja.quantidade = i.quantidade; if (!ja.peca_id && i.detalhe) ja.detalhe = i.detalhe; }
       else PED.itens.push({ peca_id: i.peca_id, nome: i.nome, detalhe: i.detalhe || "", quantidade: i.quantidade, custo: "" });
     }
     salvarPedido(); UI.pedidoAba = "pedido"; render(); window.scrollTo(0, 0);
@@ -1684,7 +1702,7 @@ async function pedidoPeloExcel(arquivo) {
     outras && `O pedido já tem mais ${outras} peça(s), que continuam nele.`,
     fornecedor && antes && norm(antes) !== norm(fornecedor) && `O fornecedor do pedido muda de ${esc(antes)} para ${esc(fornecedor)}.`].filter(Boolean).join("<br><br>");
   if (!(await confirmar("Preços da planilha", txt, "Pôr no pedido"))) return;
-  for (const i of com) { const ja = PED.itens.find(x => mesmoItem(i, x)); if (ja) Object.assign(ja, { quantidade: i.quantidade, custo: i.custo }); else PED.itens.push(i); }
+  for (const i of com) { const ja = PED.itens.find(x => mesmoItem(i, x)); if (ja) Object.assign(ja, { quantidade: i.quantidade, custo: i.custo }, !ja.peca_id && i.detalhe ? { detalhe: i.detalhe } : null); else PED.itens.push(i); }
   if (fornecedor) PED.fornecedor = fornecedor;
   salvarPedido(); UI.pedidoAba = "pedido"; render(); window.scrollTo(0, 0);
   toast(`${com.length} peça(s) com preço no pedido. Confira a marca.`);

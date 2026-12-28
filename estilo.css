@@ -411,6 +411,9 @@ html[data-tema="escuro"] .input::placeholder { color: #5f6b7e; }
 .ct-li input[type=checkbox] { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--brand); }
 .input.ct-q { width: 76px; flex-shrink: 0; text-align: center; }
 
+/* modelo da moto da peça sem cadastro, dentro do item da cotação */
+.input.ct-moto { margin-top: 6px; min-height: 40px; }
+
 /* ---------- Ajuste fino do celular ----------
    Nada passa da largura da tela e nada dá zoom: campo com letra de 16px não
    faz o iPhone aproximar ao tocar, e o toque só rola a página. */
