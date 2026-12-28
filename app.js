@@ -14,7 +14,7 @@ const SERVIDOR = {
   chave: "sb_publishable_YVyfmozqs_zvrNUaIAkITA_3JADpsjM",
 };
 // Versão do app: aumentar a cada publicação (e o VERSAO do sw.js junto).
-const VERSAO_APP = 14;
+const VERSAO_APP = 15;
 const DOMINIO = "jjmotos.app";            // usuário "jeferson" vira jeferson@jjmotos.app
 const CHAVE_SESSAO = "jjmotos.sessao.v1";
 const CHAVE_TESTE = "jjmotos.teste.v1";
@@ -791,6 +791,7 @@ function telaCotacao(el) {
       <div class="lista" id="ct-itens"></div>
       <div class="card-pad" style="border-top:1px solid var(--border)"><div class="field" style="margin-bottom:12px"><label for="ct-obs">Observação</label><input class="input" id="ct-obs" placeholder="prazo de entrega, forma de pagamento…" value="${esc(COT.observacao)}"></div>
         <button class="btn primary block" id="ct-pedido" type="button">${ic("pedido", 18)} Montar pedido com esta cotação</button>
+        <button class="btn block" id="ct-ler" type="button" style="margin-top:8px">${ic("excel", 17)} Ler Excel com os preços</button><input type="file" id="ct-arq" accept=".xlsx" hidden>
         <button class="btn ghost block" id="ct-limpar" type="button" style="margin-top:8px">${ic("lixo", 17)} Limpar cotação</button></div>
     </div>
   </div>`;
@@ -856,6 +857,13 @@ function telaCotacao(el) {
     const b = el.querySelector("#ct-xls"); b.disabled = true;
     try { await baixarExcelCotacao(itensCotados(), COT.observacao.trim()); }
     catch (e) { toast("Não consegui gerar o Excel: " + (e.message || e), true); }
+    b.disabled = false;
+  };
+  el.querySelector("#ct-ler").onclick = () => el.querySelector("#ct-arq").click();
+  el.querySelector("#ct-arq").onchange = async e => {
+    const f = e.target.files[0], b = el.querySelector("#ct-ler"); e.target.value = ""; if (!f) return;
+    b.disabled = true;
+    try { await pedidoPeloExcel(f); } catch (x) { toast("Planilha não lida: " + (x.message || x), true, 7000); }
     b.disabled = false;
   };
   el.querySelector("#ct-pdf").onclick = async () => {
@@ -1598,6 +1606,64 @@ async function baixarExcelCotacao(itens, observacao) {
   texto(`A${fim}`, "Total da cotação", { bold: true }).alignment = { horizontal: "right" };
   const tot = texto(`F${fim}`, { formula: `SUM(F${TOPO + 1}:F${ult})`, result: 0 }, { bold: true }); tot.numFmt = "#,##0.00";
   baixarArquivo(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `jj-motos-cotacao-de-precos-${hoje()}.xlsx`);
+}
+// Lê a cotação preenchida. Acha as colunas pelo título, então pode ter linha a mais, ordem trocada ou coluna movida.
+async function lerExcelCotacao(arquivo) {
+  await carregarScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
+  const wb = new window.ExcelJS.Workbook();
+  try { await wb.xlsx.load(await arquivo.arrayBuffer()); }
+  catch { throw new Error("não consegui abrir esse arquivo. Escolha a planilha da cotação, no formato .xlsx."); }
+  const val = c => { let v = c.value; if (v && typeof v === "object") v = v.richText ? v.richText.map(x => x.text).join("") : v.result ?? v.text ?? ""; return typeof v === "number" ? v : String(v ?? "").trim(); };
+  for (const ws of wb.worksheets) {
+    let col = null, fornecedor = ""; const linhas = [];
+    ws.eachRow(row => {
+      const cels = []; row.eachCell({ includeEmpty: true }, (c, n) => { cels[n] = val(c); });
+      if (!col) {
+        const acha = t => cels.findIndex(x => x != null && norm(x).startsWith(t));
+        const f = acha("fornecedor"); if (f > 0) fornecedor = String(cels.slice(f + 1).find(x => x) || "").toUpperCase();
+        const c = { nome: acha("peca"), marca: acha("marca"), moto: acha("modelo"), qtd: acha("qtd"), preco: acha("preco") };
+        if (c.nome > 0 && c.preco > 0) col = c;
+        return;
+      }
+      const nome = String(cels[col.nome] ?? "").trim(); if (!nome || norm(nome).startsWith("total da cotacao")) return;
+      linhas.push({ nome, marca: String(cels[col.marca] ?? ""), moto: String(cels[col.moto] ?? ""), quantidade: num(cels[col.qtd]), preco: r2(num(cels[col.preco])) });
+    });
+    if (col && linhas.length) return { fornecedor, linhas };
+  }
+  throw new Error("não achei as colunas Peça e Preço nesse arquivo. Use a planilha baixada pelo botão Baixar Excel.");
+}
+async function pedidoPeloExcel(arquivo) {
+  const { fornecedor, linhas } = await lerExcelCotacao(arquivo);
+  // cada linha procura primeiro na cotação e depois no cadastro, por nome + marca + moto; sem achar, só pelo nome se ele for único
+  const cand = [...COT.itens, ...ativas().filter(p => !COT.itens.some(i => i.peca_id === p.id)).map(p => ({ peca_id: p.id, nome: p.nome }))];
+  const usados = new Set(), chave = (...a) => a.map(norm).join("|");
+  const achar = l => {
+    const livres = cand.filter(i => !usados.has(i)), so = livres.filter(i => norm(nomeItem(i)) === norm(l.nome));
+    return so.find(i => chave(marcaItem(i), motoItem(i)) === chave(l.marca, l.moto)) || (so.length === 1 ? so[0] : null);
+  };
+  const com = [], sem = [], mudou = [], foraCad = [];
+  for (const l of linhas) {
+    const i = achar(l); if (i) usados.add(i);
+    if (!(l.preco > 0)) { sem.push(l.nome); continue; }
+    const cotada = i && COT.itens.includes(i) ? num(i.quantidade) : 0, q = l.quantidade > 0 ? l.quantidade : cotada || 1;
+    if (cotada && cotada !== q) mudou.push(`${l.nome}: ${qt(cotada)} → ${qt(q)}`);
+    if (!i || !i.peca_id) foraCad.push(l.nome);
+    com.push({ peca_id: i ? i.peca_id : null, nome: i ? i.nome : l.nome.toUpperCase(), detalhe: i ? i.detalhe || "" : [l.marca, l.moto].filter(Boolean).join(" · "), quantidade: vNum(q), custo: vNum(l.preco) });
+  }
+  if (!com.length) return toast("Nenhuma peça da planilha tem preço. Confira se a coluna de preço foi preenchida e salva.", true, 7000);
+  const total = r2(com.reduce((s, i) => s + num(i.quantidade) * num(i.custo), 0)), li = a => a.map(esc).join(", ");
+  const antes = PED.fornecedor.trim(), outras = PED.itens.filter(x => !com.some(i => mesmoItem(i, x))).length;
+  const txt = [`<b>${com.length} peça(s) com preço</b>${fornecedor ? `, do fornecedor <b>${esc(fornecedor)}</b>` : ""}. Total: <b>${brl(total)}</b>.`,
+    sem.length && `<b>Sem preço, não entram agora:</b> ${li(sem)}.`,
+    mudou.length && `<b>Quantidade diferente da cotação</b> (vale a da planilha): ${li(mudou)}.`,
+    foraCad.length && `<b>Não cadastradas:</b> ${li(foraCad)}.`,
+    outras && `O pedido já tem mais ${outras} peça(s), que continuam nele.`,
+    fornecedor && antes && norm(antes) !== norm(fornecedor) && `O fornecedor do pedido muda de ${esc(antes)} para ${esc(fornecedor)}.`].filter(Boolean).join("<br><br>");
+  if (!(await confirmar("Preços da planilha", txt, "Pôr no pedido"))) return;
+  for (const i of com) { const ja = PED.itens.find(x => mesmoItem(i, x)); if (ja) Object.assign(ja, { quantidade: i.quantidade, custo: i.custo }); else PED.itens.push(i); }
+  if (fornecedor) PED.fornecedor = fornecedor;
+  salvarPedido(); UI.pedidoAba = "pedido"; render(); window.scrollTo(0, 0);
+  toast(`${com.length} peça(s) com preço no pedido.`);
 }
 function baixarCSV(r) {
   const cel = (v, tp) => {
